@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+.vercel
+# copied from node_modules on install
+public/mediapipe/
+# local hand footage, never committed
+footage/
+# scratch screenshots (curated ones live in docs/screenshots)
+.shots/

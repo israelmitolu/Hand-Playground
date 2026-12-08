@@ -1,0 +1,26 @@
+import type { Metadata, Viewport } from "next";
+import { Schibsted_Grotesk } from "next/font/google";
+import "./globals.css";
+
+// next/font fetches at build time and self-hosts; no font request leaves the page at runtime.
+const sans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
+
+export const metadata: Metadata = {
+  title: "Hand playground",
+  description: "Move particles of light with your hands. Hand tracking runs entirely in your browser.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0F2D4A",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className={sans.variable}>
+      <body>{children}</body>
+    </html>
+  );
+}
