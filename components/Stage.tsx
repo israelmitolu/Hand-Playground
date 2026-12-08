@@ -1,8 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
-import { classifyCameraError } from "@/lib/hands/camera";
-import type { LiveSession } from "@/lib/hands/live";
+import { useEffect, useRef } from "react";
 import { useUI } from "@/lib/store";
 import { Controls } from "./Controls";
 import { CyanotypeFilter } from "./CyanotypeFilter";
@@ -10,38 +8,21 @@ import { Intro } from "./Intro";
 import { PerfHud } from "./PerfHud";
 import { SkeletonOverlay } from "./SkeletonOverlay";
 import { useDebugFlag } from "./useDebugFlag";
+import { useSessionController } from "./useSessionController";
 
 export function Stage() {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const sessionRef = useRef<LiveSession | null>(null);
   const status = useUI((s) => s.status);
+  const source = useUI((s) => s.source);
   const debug = useDebugFlag();
+  const ctl = useSessionController(videoRef);
+  const { startReplay } = ctl;
 
-  const start = useCallback(async () => {
-    const video = videoRef.current;
-    if (!video || sessionRef.current) return;
-    const { setStatus, setHandCount } = useUI.getState();
-    setStatus("starting");
-    try {
-      // Imported on demand so the tracker code is not in the first page load.
-      const { startLive } = await import("@/lib/hands/live");
-      sessionRef.current = await startLive({ video, onHandCount: setHandCount });
-      setStatus("running");
-    } catch (err) {
-      console.error(err);
-      setStatus("error", classifyCameraError(err));
-    }
-  }, []);
-
-  const stop = useCallback(() => {
-    sessionRef.current?.stop();
-    sessionRef.current = null;
-    const { setStatus, setHandCount } = useUI.getState();
-    setHandCount(0);
-    setStatus("idle");
-  }, []);
-
-  useEffect(() => () => sessionRef.current?.stop(), []);
+  // ?replay starts the synthetic replay straight away; ?at=<ms> starts it part-way in.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.has("replay")) void startReplay(undefined, Number(q.get("at")) || 0);
+  }, [startReplay]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -54,11 +35,20 @@ export function Stage() {
   }, []);
 
   return (
-    <main className="stage" data-status={status}>
+    <main className="stage" data-status={status} data-source={source ?? "none"}>
       <CyanotypeFilter />
       <video ref={videoRef} className="feed" playsInline muted aria-hidden="true" />
       <SkeletonOverlay videoRef={videoRef} />
-      {status === "running" ? <Controls onStop={stop} /> : <Intro onStart={start} />}
+      {status === "running" ? (
+        <Controls
+          onStop={ctl.stop}
+          onToggleRecording={ctl.toggleRecording}
+          onOpenFile={ctl.openFile}
+          recordedMs={ctl.recordedMs}
+        />
+      ) : (
+        <Intro onStartCamera={ctl.startCamera} onStartReplay={() => ctl.startReplay()} />
+      )}
       {debug && <PerfHud />}
     </main>
   );

@@ -2,24 +2,39 @@ import { create } from "zustand";
 import type { CameraErrorKind } from "./hands/camera";
 
 export type SessionStatus = "idle" | "starting" | "running" | "error";
+/** What is feeding the pipeline. "synthetic" and "file" are both replays. */
+export type SourceLabel = "camera" | "synthetic" | "file" | null;
 
 /** Low-frequency UI state only. Per-frame hand data lives in lib/hands/latest.ts. */
 interface UIState {
   status: SessionStatus;
+  source: SourceLabel;
   errorKind: CameraErrorKind | null;
   showSkeleton: boolean;
   handCount: number;
+  recording: boolean;
+  /** One-line message for the status area (recording saved, file rejected). */
+  notice: string | null;
   setStatus: (s: SessionStatus, errorKind?: CameraErrorKind | null) => void;
+  setSource: (s: SourceLabel) => void;
   setHandCount: (n: number) => void;
+  setRecording: (r: boolean) => void;
+  setNotice: (n: string | null) => void;
   toggleSkeleton: () => void;
 }
 
 export const useUI = create<UIState>()((set) => ({
   status: "idle",
+  source: null,
   errorKind: null,
   showSkeleton: true,
   handCount: 0,
+  recording: false,
+  notice: null,
   setStatus: (status, errorKind = null) => set({ status, errorKind }),
+  setSource: (source) => set({ source }),
   setHandCount: (handCount) => set({ handCount }),
+  setRecording: (recording) => set({ recording }),
+  setNotice: (notice) => set({ notice }),
   toggleSkeleton: () => set((s) => ({ showSkeleton: !s.showSkeleton })),
 }));

@@ -1,0 +1,14 @@
+import type { HandFrame } from "./types";
+
+/**
+ * Anything that produces raw hand frames: the live camera tracker or a replay.
+ * Everything downstream (smoothing, gestures, rendering) cannot tell them apart.
+ */
+export interface HandSource {
+  readonly kind: "live" | "replay";
+  /** Begins emitting. Resolves once frames are flowing (or rejects, e.g. camera denied). */
+  start(emit: (frame: HandFrame) => void): Promise<void>;
+  stop(): void;
+  /** Set by sources whose timeline restarts (replay loop), so filters can be reset. */
+  onRestart?: () => void;
+}

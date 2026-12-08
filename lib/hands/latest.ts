@@ -1,11 +1,11 @@
-import { EMPTY_FRAME, type HandFrame } from "./types";
+import { EMPTY_PROCESSED, type ProcessedFrame } from "./types";
 
 /**
- * The single place the newest hand frame lives. Deliberately not React state
+ * The single place the newest smoothed, classified hand frame lives. Deliberately not React state
  * and not Zustand: it changes up to 60 times a second and renderers poll it
  * from their own animation loops, so nothing re-renders.
  */
-let frame: HandFrame = EMPTY_FRAME;
+let frame: ProcessedFrame = EMPTY_PROCESSED;
 let version = 0;
 
 export const trackerStats = {
@@ -16,12 +16,12 @@ export const trackerStats = {
   delegate: "none" as "GPU" | "CPU" | "none",
 };
 
-export function publishFrame(next: HandFrame): void {
+export function publishFrame(next: ProcessedFrame): void {
   frame = next;
   version++;
 }
 
-export function readFrame(): HandFrame {
+export function readFrame(): ProcessedFrame {
   return frame;
 }
 
@@ -31,6 +31,6 @@ export function frameVersion(): number {
 }
 
 export function resetFrame(): void {
-  frame = EMPTY_FRAME;
+  frame = EMPTY_PROCESSED;
   version++;
 }

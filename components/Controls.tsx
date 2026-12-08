@@ -1,29 +1,90 @@
 "use client";
 
-import { useUI } from "@/lib/store";
+import { useEffect, useRef, useState } from "react";
+import { useUI, type SourceLabel } from "@/lib/store";
+
+const SOURCE_TEXT: Record<Exclude<SourceLabel, null>, string> = {
+  camera: "Camera",
+  synthetic: "Demo replay (synthetic hands)",
+  file: "Your recording",
+};
 
 function handLabel(n: number): string {
   if (n === 0) return "No hands in view";
-  return n === 1 ? "Tracking 1 hand" : `Tracking ${n} hands`;
+  return n === 1 ? "1 hand" : `${n} hands`;
 }
 
-export function Controls({ onStop }: { onStop: () => void }) {
+interface Props {
+  onStop: () => void;
+  onToggleRecording: () => void;
+  onOpenFile: (f: File) => void;
+  recordedMs: () => number;
+}
+
+export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: Props) {
+  const source = useUI((s) => s.source);
   const handCount = useUI((s) => s.handCount);
   const showSkeleton = useUI((s) => s.showSkeleton);
+  const recording = useUI((s) => s.recording);
+  const notice = useUI((s) => s.notice);
   const toggleSkeleton = useUI((s) => s.toggleSkeleton);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const live = source === "camera";
 
   return (
-    <nav className="controls" aria-label="Playground controls">
+    <div className="controls">
       <p className="controls-status" aria-live="polite">
         <span className="dot" data-active={handCount > 0} aria-hidden="true" />
-        {handLabel(handCount)}
+        <span>
+          {source && <span className="controls-source">{SOURCE_TEXT[source]}</span>}
+          {handLabel(handCount)}
+        </span>
       </p>
-      <button type="button" className="button-text" aria-pressed={showSkeleton} onClick={toggleSkeleton}>
-        Skeleton <kbd>S</kbd>
-      </button>
-      <button type="button" className="button-text" onClick={onStop}>
-        Stop camera
-      </button>
-    </nav>
+      <nav className="controls-actions" aria-label="Playground controls">
+        <button type="button" className="button-text" aria-pressed={showSkeleton} onClick={toggleSkeleton}>
+          Skeleton <kbd>S</kbd>
+        </button>
+        {live ? (
+          <button type="button" className="button-text" data-recording={recording} onClick={onToggleRecording}>
+            {recording ? <RecordingTime recordedMs={recordedMs} /> : "Record hand data"}
+          </button>
+        ) : (
+          <>
+            <button type="button" className="button-text" onClick={() => fileRef.current?.click()}>
+              Open a recording
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) onOpenFile(f);
+              }}
+            />
+          </>
+        )}
+        <button type="button" className="button-text" onClick={onStop}>
+          {live ? "Stop camera" : "Stop replay"}
+        </button>
+      </nav>
+      {notice && (
+        <p className="controls-notice" role="status">
+          {notice}
+        </p>
+      )}
+    </div>
   );
+}
+
+/** Re-renders itself twice a second while recording; nothing else does. */
+function RecordingTime({ recordedMs }: { recordedMs: () => number }) {
+  const [ms, setMs] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setMs(recordedMs()), 500);
+    return () => window.clearInterval(id);
+  }, [recordedMs]);
+  return <>Stop recording ({(ms / 1000).toFixed(0)} s)</>;
 }

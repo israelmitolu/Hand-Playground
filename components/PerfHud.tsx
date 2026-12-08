@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { trackerStats } from "@/lib/hands/latest";
+import { readFrame, trackerStats } from "@/lib/hands/latest";
 import { RateMeter } from "@/lib/perf/fps";
 
 declare global {
   interface Window {
-    __handPlayground?: { stats: () => Record<string, number | string> };
+    __handPlayground?: { stats: () => Record<string, unknown> };
   }
 }
 
@@ -28,6 +28,14 @@ export function PerfHud() {
       trackerFps: Math.round(trackerStats.fps),
       inferenceMs: Number(trackerStats.inferenceMs.toFixed(1)),
       delegate: trackerStats.delegate,
+      hands: readFrame().hands.map((h) => ({
+        hand: h.handedness,
+        gesture: h.gesture,
+        pinch: Number(h.features.pinch.toFixed(2)),
+        minExt: Number(Math.min(...h.features.extension).toFixed(2)),
+        meanExt: Number((h.features.extension.reduce((a, b) => a + b, 0) / 4).toFixed(2)),
+        thumb: Number(h.features.thumbSpread.toFixed(2)),
+      })),
     });
     window.__handPlayground = { stats };
 
@@ -40,6 +48,12 @@ export function PerfHud() {
         ["Tracker", `${s.trackerFps} fps`],
         ["Inference", `${s.inferenceMs} ms`],
         ["Delegate", s.delegate],
+        ...s.hands.map(
+          (h): [string, string] => [
+            `${h.hand} hand`,
+            `${h.gesture}, pinch ${h.pinch}, ext ${h.minExt}/${h.meanExt}, thumb ${h.thumb}`,
+          ],
+        ),
       ];
       el.replaceChildren(
         ...rows.flatMap(([k, v]) => {

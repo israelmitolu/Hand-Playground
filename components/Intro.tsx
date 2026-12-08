@@ -13,8 +13,9 @@ const ERRORS: Record<CameraErrorKind, string> = {
   unknown: "The camera didn’t start. Try again.",
 };
 
-export function Intro({ onStart }: { onStart: () => void }) {
+export function Intro({ onStartCamera, onStartReplay }: { onStartCamera: () => void; onStartReplay: () => void }) {
   const status = useUI((s) => s.status);
+  const source = useUI((s) => s.source);
   const errorKind = useUI((s) => s.errorKind);
   const starting = status === "starting";
 
@@ -27,9 +28,14 @@ export function Intro({ onStart }: { onStart: () => void }) {
           {ERRORS[errorKind]}
         </p>
       )}
-      <button type="button" className="button-primary" onClick={onStart} disabled={starting}>
-        {starting ? "Starting camera…" : "Start camera"}
-      </button>
+      <div className="intro-actions">
+        <button type="button" className="button-primary" onClick={onStartCamera} disabled={starting}>
+          {starting && source === "camera" ? "Starting camera…" : "Start camera"}
+        </button>
+        <button type="button" className="button-text" onClick={onStartReplay} disabled={starting}>
+          Try it without a camera
+        </button>
+      </div>
     </section>
   );
 }

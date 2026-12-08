@@ -89,3 +89,105 @@ Real-device inference ms and fps: **needs real-device measurement.**
 - **On a portrait phone, `object-fit: cover` crops a 4:3 or 16:9 feed hard.** A hand near the edge can be tracked yet drawn off-screen. Revisit in slice 4.
 - **The error messages are placeholders.** The designed states come in slice 4.
 - **The intro is a headline on a plain field.** Slice 4 plans to run the replay behind it.
+
+---
+
+## Slice 2: smoothing, gestures, recorder and replay
+
+*2026-12-08*
+
+### What shipped
+
+- **`lib/hands/smoothing.ts`**: a One Euro filter for each landmark coordinate (21 × 3 per hand).
+- **`lib/hands/gestures.ts`**: pinch, fist and open palm.
+  - Each gesture is decided from scale-free features, with separate enter and exit thresholds plus a 90 ms dwell.
+  - Priority is fist > pinch > open.
+- **`lib/hands/pipeline.ts`**: raw frame in, smoothed and classified frame out.
+  - Hands are kept in stable slots: the nearest previous wrist wins, and the handedness label only breaks ties.
+  - A slot that sees no hand for 250 ms resets its filters.
+- **`lib/hands/source.ts`**: one `HandSource` interface for the camera (`live.ts`) and for replay (`replay.ts`). `session.ts` connects a source → pipeline → store, and nothing downstream can tell the two sources apart.
+- **`lib/hands/recording.ts`**: the replay file format, a validating parser for untrusted files, and the `Recorder`.
+- **UI:**
+  - "Try it without a camera" plays the synthetic demo.
+  - "Record hand data" saves raw landmarks as a local download.
+  - "Open a recording" plays a file from disk.
+  - The overlay marks gestures, and `?debug` shows per-hand feature values.
+  - `?replay&at=<ms>` starts the demo part-way through.
+- **`scripts/make-replay.mjs`**: generates `public/replays/demo.json` (see the synthetic data section below).
+- **Vitest:** 24 tests over smoothing, gestures, the file format, the pipeline on the fixture, and fit math.
+
+### Decisions
+
+- **Features are ratios, not distances.**
+  - Pinch is thumb tip to index tip divided by palm length (wrist → middle MCP).
+  - Finger extension is wrist → tip divided by wrist → PIP.
+  - Thumb spread is thumb tip to index MCP divided by palm length.
+  - Distances are taken in pixel space (x × width, y × height), so 16:9 video doesn't stretch them. A test checks that moving and scaling a hand leaves the features unchanged.
+- **Hysteresis plus dwell, not either alone.** Separate thresholds stop flicker while a feature hovers near a boundary. Dwell stops one-frame glitches. Without dwell, a 2-frame tracking glitch would fire the open-palm burst in slice 3.
+- **`gestureSince` lives on the hand, not in events.** Slice 3 needs the burst to fire on the rising edge of open palm. Renderers poll every frame, so they compare `gestureSince` with the last value they saw. Gestures don't need an event emitter.
+- **Recordings store raw landmarks.** Smoothing and gesture changes can then be re-run against the same input, which is the point of replay as a test tool.
+- **The replay file format:**
+  - 63 numbers per hand, rounded to 4 decimals (~0.1 px at 1280 wide), with `t` relative to the first frame.
+  - A `source` field ("synthetic" or "recorded"); the UI labels replays by what the data *is*, so a synthetic file opened from disk is still labeled synthetic.
+  - The parser checks every frame before anything reaches the pipeline, because the file comes from the user's disk.
+- **The view never crops more than 30% of either axis (`fitTransform`)** (moved up from slice 4).
+  - On a 390 × 844 screen, `object-fit: cover` of a 16:9 frame shows only the middle ~27% of its width, and the demo hands were fully off-screen.
+  - Plain `contain` made them tiny.
+  - The fix crops up to 30% and letterboxes the rest. CSS can't express that, so the `<video>` element is now positioned and sized inline from the same transform the overlay uses, and the two always line up.
+- **The replay loop resets the pipeline**, so filters don't smear the jump from the clip's end back to its start.
+
+### Alternatives rejected
+
+- **Using `worldLandmarks` for features.** They are metric and need no aspect correction, but storing them would double the replay files, and image landmarks with pixel-space correction were enough for ratios.
+- **Classifying with MediaPipe's GestureRecognizer.** It recognises a fixed set (thumbs up, victory and so on) and has no "pinch". Its output also can't carry the hysteresis and strength values that slice 3's particle forces need.
+- **Keying slots by handedness only.** MediaPipe can swap the label for a frame, which would teleport a hand's filters. Position decides first.
+- **Frame-count dwell.** The tracker's rate varies (6 fps headless, ideally 30+ on real devices), so dwell is in ms.
+
+### The synthetic fixture, and what it can and cannot show
+
+`demo.json` comes from a toy model, not a tracker:
+- the palm geometry is fixed;
+- each finger bends at three joints from one "curl" value;
+- the thumb blends between hand-placed keyframes;
+- noise is Gaussian at σ ≈ 1.5 px in x and y;
+- its depth (z) is only roughly consistent.
+
+It runs two hands for 12 s at 30 fps, and includes hands leaving and re-entering, size changes, tilt, and a pinch-and-drag.
+
+It is good enough to exercise the code paths: slot assignment, resets, the replay loop, the overlay and the UI. It **cannot** validate thresholds. I set the thresholds after printing this model's feature values, so the gesture tests passing on it is partly circular. Real hands will differ: thumb spread on real open palms is the value I'd distrust most.
+
+### Measured
+
+From `pnpm test` (synthetic signals; see above):
+
+| What | Value |
+|---|---|
+| Still-hand jitter after One Euro (σ ≈ 1.5 px input, 30 Hz) | 35.7% of input RMS |
+| Steady lag on a 1 frame-width/s sweep | 20.6 px at 1280 wide (16 ms) |
+| Annotated gesture spans classified as intended (9 spans) | 100% of frames each (circular, see above) |
+| Right-hand gesture changes over the 12 s clip | pipeline 6, single-threshold naive on raw 10 |
+
+Bundle (`scripts/bundle-size.mjs`):
+
+| What | Raw | Gzip |
+|---|---|---|
+| Initial JS for `/` | 576.7 KiB | 179.6 KiB (+3.8 KiB vs slice 1) |
+| Lazy chunks | 154.6 KiB | 45.9 KiB |
+| `public/replays/demo.json` (loaded only for the demo) | 311 KiB | 87.5 KiB |
+
+Headless replay renders at 59–60 fps at both widths. With no inference running, that's the ceiling of the browser's rAF. In this round the camera path measured 15–43 fps for render and 84–189 ms for inference. Across the runs in this slice, render at 1440 ranged from 6 to 27 fps with the same code: **headless timing on this machine is too noisy to compare anything finer than large effects.**
+
+### What failed or surprised me
+
+- **The first gesture thresholds were guesses, and the first test run failed: 0% of an open-palm span was recognised.** Printing the features showed that thumb spread on the open-palm pose (0.68–0.77) was below my guessed 0.75 entry threshold. The index finger in a pinch (0.93) was also nearly at the 0.9 gate meant to exclude fists. Lesson: print features before setting thresholds, and expect to repeat that with real footage.
+- **Portrait cropping was much worse than I'd noted in slice 1**: both demo hands were fully off-screen at 390. Seeing the screenshot is what moved the fix up two slices.
+- **Vitest 5 hides `console.log` from passing tests** by default. `--silent=false` brings back the `[measured]` lines.
+- **Copy honesty:** the first label was "Watch a recorded demo", for data that was generated, not recorded. It's now "Try it without a camera", and the status line says "Demo replay (synthetic hands)".
+- **The first bad-file message was developer-speak** ("wrong format field"). The UI now says what to do, and the detail goes to the console.
+
+### Known gaps after this slice
+
+- **No threshold or smoothing parameter has met a real hand.** Real recordings made with "Record hand data" can be dropped into `public/replays/` and run through the same tests.
+- **Recording in headless captured only 7–10 frames in 2 s**, because the tracker runs at ~4 fps there. The format and download are verified; the frame rate on a real device isn't.
+- **The overlay draws the same ring for fist and open palm**; only the label tells them apart. Slice 3's particles carry the real feedback.
+- **Notices stay up until the next session starts.**

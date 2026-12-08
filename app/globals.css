@@ -60,14 +60,15 @@ button {
   height: 100%;
 }
 
+/* Positioned and sized inline by SkeletonOverlay (see lib/hands/mapping.ts fitTransform). */
 .feed {
-  object-fit: cover;
+  object-fit: fill;
   filter: url(#cyanotype);
   opacity: 0;
   transition: opacity 600ms ease-out;
 }
 
-.stage[data-status="running"] .feed {
+.stage[data-status="running"][data-source="camera"] .feed {
   opacity: 1;
 }
 
@@ -102,6 +103,13 @@ button {
   color: var(--rinse);
 }
 
+.intro-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.75rem;
+}
+
 .intro .intro-error {
   color: var(--paper);
   padding-left: 0.875rem;
@@ -123,7 +131,8 @@ button {
   background: #fff;
 }
 
-.button-primary:disabled {
+.button-primary:disabled,
+.button-text:disabled {
   opacity: 0.7;
   cursor: progress;
 }
@@ -133,23 +142,50 @@ button {
 .controls {
   position: absolute;
   left: var(--edge);
+  right: var(--edge);
   bottom: calc(var(--edge) + env(safe-area-inset-bottom));
   display: flex;
-  align-items: center;
-  gap: 0.25rem 1.5rem;
+  align-items: flex-end;
   flex-wrap: wrap;
+  gap: 0.5rem 2rem;
   font-size: var(--step--1);
+  pointer-events: none;
+}
+
+.controls > * {
+  pointer-events: auto;
 }
 
 .controls-status {
   margin: 0;
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  align-items: baseline;
+  gap: 0.625rem;
   min-width: 8.5rem;
 }
 
+.controls-source {
+  display: block;
+  color: var(--rinse);
+}
+
+.controls-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+/* Sits on its own line above the status and actions. */
+.controls-notice {
+  order: -1;
+  flex: 0 0 100%;
+  margin: 0;
+  color: var(--paper);
+}
+
 .dot {
+  flex: none;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
@@ -179,20 +215,38 @@ button {
   color: var(--paper);
 }
 
-.button-text[aria-pressed="true"]::before {
+.button-text[aria-pressed]::before {
   content: "";
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
+}
+
+.button-text[aria-pressed="true"]::before {
   background: var(--paper);
 }
 
 .button-text[aria-pressed="false"]::before {
+  box-shadow: inset 0 0 0 1px var(--rinse);
+}
+
+.button-text[data-recording="true"] {
+  color: var(--sensitizer);
+}
+
+.button-text[data-recording="true"]::before {
   content: "";
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--rinse);
+  background: var(--sensitizer);
+}
+
+.intro .button-text {
+  font-size: var(--step-0);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  text-decoration-thickness: 1px;
 }
 
 kbd {
@@ -208,6 +262,7 @@ kbd {
 
 .hud {
   position: absolute;
+  max-width: calc(100% - 2 * var(--edge));
   top: calc(var(--edge) + env(safe-area-inset-top));
   right: var(--edge);
   margin: 0;
@@ -230,12 +285,9 @@ kbd {
 }
 
 @media (max-width: 480px) {
-  .controls {
-    right: var(--edge);
-    justify-content: space-between;
-  }
-  .controls-status {
+  .controls-actions {
     flex-basis: 100%;
+    justify-content: space-between;
   }
   /* Touch: the S shortcut is irrelevant without a keyboard. */
   .button-text kbd {

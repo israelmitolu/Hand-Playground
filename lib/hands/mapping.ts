@@ -22,6 +22,23 @@ export function coverTransform(srcW: number, srcH: number, boxW: number, boxH: n
   };
 }
 
+/** Least share of the frame, per axis, that stays on screen. */
+export const MIN_VISIBLE = 0.7;
+
+/**
+ * Like object-fit: cover, but never crops more than 30% of either axis. On a
+ * portrait screen, plain cover keeps only the middle ~quarter of a landscape
+ * frame and hands near its edges vanish; plain contain shrinks them to a thin
+ * band. This crops a little and letterboxes the rest. The video element is
+ * sized from the same transform, so landmarks and pixels always agree.
+ */
+export function fitTransform(srcW: number, srcH: number, boxW: number, boxH: number): CoverTransform {
+  if (srcW <= 0 || srcH <= 0) return { scale: 1, offsetX: 0, offsetY: 0, srcW: 1, srcH: 1 };
+  const cover = Math.max(boxW / srcW, boxH / srcH);
+  const scale = Math.min(cover, boxW / (MIN_VISIBLE * srcW), boxH / (MIN_VISIBLE * srcH));
+  return { scale, offsetX: (boxW - srcW * scale) / 2, offsetY: (boxH - srcH * scale) / 2, srcW, srcH };
+}
+
 /** Normalized landmark → box pixels under a cover transform. */
 export function toBox(nx: number, ny: number, t: CoverTransform): { x: number; y: number } {
   return {

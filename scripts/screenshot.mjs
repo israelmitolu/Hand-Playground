@@ -47,6 +47,51 @@ const SCENARIOS = [
       await page.waitForTimeout(1000);
     },
   },
+  {
+    name: "record",
+    url: "/",
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Start camera" }).click();
+      await page.getByRole("button", { name: "Record hand data" }).click({ timeout: 30000 });
+      await page.waitForTimeout(2200);
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByRole("button", { name: /Stop recording/ }).click(),
+      ]);
+      const json = JSON.parse(await (await download.createReadStream()).toArray().then((b) => Buffer.concat(b).toString()));
+      if (json.format !== "hand-playground/replay" || json.source !== "recorded" || !json.frames.length) {
+        throw new Error("downloaded recording is malformed");
+      }
+      console.log(`    recorded file ok: ${json.frames.length} frames, ${download.suggestedFilename()}`);
+      await page.getByText("to your downloads").waitFor();
+    },
+  },
+  {
+    name: "open-bad-file",
+    url: "/?replay",
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Stop replay" }).waitFor({ timeout: 15000 });
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "notes.json",
+        mimeType: "application/json",
+        buffer: Buffer.from('{"hello": "world"}'),
+      });
+      await page.getByText("isn’t a hand playground recording").waitFor();
+    },
+  },
+  ...[
+    ["replay-open", 1200],
+    ["replay-pinch", 3200],
+    ["replay-fist", 7000],
+    ["replay-mixed", 9400], // right open palm, left pinching
+  ].map(([name, at]) => ({
+    name,
+    url: `/?debug&replay&at=${at}`,
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Stop replay" }).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(450);
+    },
+  })),
 ];
 
 async function waitForServer() {
@@ -93,6 +138,7 @@ try {
     if (only && sc.name !== only) continue;
     for (const vp of VIEWPORTS) {
       const ctx = await browser.newContext({
+        acceptDownloads: true,
         viewport: { width: vp.width, height: vp.height },
         permissions: sc.permissions ?? ["camera"],
         reducedMotion: sc.reducedMotion ?? "no-preference",

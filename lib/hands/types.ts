@@ -26,3 +26,31 @@ export interface HandFrame {
 }
 
 export const EMPTY_FRAME: HandFrame = { t: 0, width: 0, height: 0, hands: [] };
+
+export type Gesture = "none" | "pinch" | "fist" | "open";
+
+/** Scale-free measurements the gesture classifier works from. See gestures.ts. */
+export interface GestureFeatures {
+  /** Thumb tip to index tip distance / palm length. Small = pinching. */
+  pinch: number;
+  /** Per finger (index, middle, ring, pinky): wrist→tip / wrist→PIP. ~1.3 straight, <0.9 curled. */
+  extension: [number, number, number, number];
+  /** Thumb tip to index MCP / palm length. Large = thumb spread out. */
+  thumbSpread: number;
+}
+
+/** A hand after smoothing and gesture classification. */
+export interface ProcessedHand extends TrackedHand {
+  /** Stable slot (0 or 1) for as long as the hand stays in view. */
+  slot: number;
+  gesture: Gesture;
+  /** Timestamp (frame clock) at which the current gesture was confirmed. Consumers detect edges with it. */
+  gestureSince: number;
+  features: GestureFeatures;
+}
+
+export interface ProcessedFrame extends HandFrame {
+  hands: ProcessedHand[];
+}
+
+export const EMPTY_PROCESSED: ProcessedFrame = { t: 0, width: 0, height: 0, hands: [] };

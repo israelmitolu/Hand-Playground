@@ -2,12 +2,15 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import { frameVersion, readFrame } from "@/lib/hands/latest";
-import { coverTransform, toBox } from "@/lib/hands/mapping";
-import { BONES, FINGERTIPS } from "@/lib/hands/skeleton";
+import { fitTransform, toBox } from "@/lib/hands/mapping";
+import { BONES, FINGERTIPS, LM } from "@/lib/hands/skeleton";
+import type { Gesture } from "@/lib/hands/types";
 import { useUI } from "@/lib/store";
 
 const COLORS = { Left: "#E8EEF0", Right: "#8EC1DE" } as const;
+const ACTIVE = "#CFC85B";
 const TIPS = new Set<number>(FINGERTIPS);
+const GESTURE_TEXT: Record<Gesture, string> = { none: "", pinch: "Pinch", fist: "Fist", open: "Open palm" };
 
 /** 2D canvas skeleton drawn in the same cover-fit space as the video. */
 export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoElement | null> }) {
@@ -21,7 +24,9 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
     let raf = 0;
     let drawnVersion = -1;
     let drawnVisible = false;
+    let videoRect = "";
     let sizeDirty = true;
+    const fontFamily = getComputedStyle(canvas).fontFamily;
     const ro = new ResizeObserver(() => (sizeDirty = true));
     ro.observe(canvas);
 
@@ -49,7 +54,18 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
       const video = videoRef.current;
       const srcW = frame.width || video?.videoWidth || 0;
       const srcH = frame.height || video?.videoHeight || 0;
-      const t = coverTransform(srcW, srcH, w, h);
+      const t = fitTransform(srcW, srcH, w, h);
+      // Size the video from the same transform so its pixels sit under the landmarks.
+      const rect = `${t.offsetX}|${t.offsetY}|${srcW * t.scale}|${srcH * t.scale}`;
+      if (video && srcW > 0 && rect !== videoRect) {
+        videoRect = rect;
+        Object.assign(video.style, {
+          left: `${t.offsetX}px`,
+          top: `${t.offsetY}px`,
+          width: `${srcW * t.scale}px`,
+          height: `${srcH * t.scale}px`,
+        });
+      }
       // Joint size follows apparent hand size so far hands don't get fat dots.
       const unit = Math.max(1, Math.min(w, h) / 400);
 
@@ -75,6 +91,23 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
           ctx.arc(p.x, p.y, (TIPS.has(i) ? 4 : 2.25) * unit, 0, Math.PI * 2);
           ctx.fill();
         });
+
+        // Gesture marks: where the gesture acts, plus a label under the wrist.
+        const wrist = pts[LM.WRIST];
+        if (hand.gesture === "none" || !wrist) continue;
+        ctx.strokeStyle = ACTIVE;
+        ctx.fillStyle = ACTIVE;
+        ctx.lineWidth = 2 * unit;
+        const at = gestureAnchor(hand.gesture, pts);
+        if (at) {
+          ctx.beginPath();
+          ctx.arc(at.x, at.y, (hand.gesture === "pinch" ? 12 : 22) * unit, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.font = `600 ${Math.round(Math.min(10 * unit, 20))}px ${fontFamily}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(GESTURE_TEXT[hand.gesture], wrist.x, wrist.y + 14 * unit);
       }
     };
     raf = requestAnimationFrame(draw);
@@ -85,4 +118,17 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
   }, [videoRef]);
 
   return <canvas ref={canvasRef} className="overlay" aria-hidden="true" />;
+}
+
+type P = { x: number; y: number };
+const mid = (...ps: Array<P | undefined>): P | null => {
+  const ok = ps.filter((p): p is P => !!p);
+  if (ok.length === 0) return null;
+  return { x: ok.reduce((a, p) => a + p.x, 0) / ok.length, y: ok.reduce((a, p) => a + p.y, 0) / ok.length };
+};
+
+/** Pinch acts between thumb and index tips; fist and open palm at the palm centre. */
+function gestureAnchor(g: Gesture, pts: P[]): P | null {
+  if (g === "pinch") return mid(pts[LM.THUMB_TIP], pts[LM.INDEX_TIP]);
+  return mid(pts[LM.WRIST], pts[LM.INDEX_MCP], pts[LM.PINKY_MCP]);
 }
