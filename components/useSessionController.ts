@@ -66,12 +66,12 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
   }, [begin, videoRef]);
 
   const startReplay = useCallback(
-    (rec?: Recording, startAt = 0) =>
+    (rec?: Recording, startAt = 0, holdAt?: number) =>
       // Label by what the data is, not where it came from: a synthetic file is still synthetic.
       begin(rec && rec.source === "recorded" ? "file" : "synthetic", async () => {
         const { ReplaySource } = await import("@/lib/hands/replay");
         const data = rec ?? parseRecording(await (await fetch(DEMO_URL)).json());
-        return new ReplaySource(data, { startAt });
+        return new ReplaySource(data, { startAt, holdAt });
       }),
     [begin],
   );

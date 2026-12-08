@@ -27,7 +27,8 @@ export const useUI = create<UIState>()((set) => ({
   status: "idle",
   source: null,
   errorKind: null,
-  showSkeleton: true,
+  // Particles are the main view from slice 3; the skeleton is a diagnostic layer.
+  showSkeleton: false,
   handCount: 0,
   recording: false,
   notice: null,

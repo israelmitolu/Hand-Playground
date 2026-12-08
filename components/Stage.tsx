@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import { useUI } from "@/lib/store";
 import { Controls } from "./Controls";
@@ -9,19 +10,27 @@ import { PerfHud } from "./PerfHud";
 import { SkeletonOverlay } from "./SkeletonOverlay";
 import { useDebugFlag } from "./useDebugFlag";
 import { useSessionController } from "./useSessionController";
+import { useVideoFit } from "./useVideoFit";
+
+// three.js and R3F load only once a session is running, keeping them out of the first page load.
+const ParticleScene = dynamic(() => import("./scene/ParticleScene"), { ssr: false });
 
 export function Stage() {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  useVideoFit(videoRef, stageRef);
   const status = useUI((s) => s.status);
   const source = useUI((s) => s.source);
   const debug = useDebugFlag();
   const ctl = useSessionController(videoRef);
   const { startReplay } = ctl;
 
-  // ?replay starts the synthetic replay straight away; ?at=<ms> starts it part-way in.
+  // ?replay starts the synthetic replay straight away; ?at=<ms> starts it part-way
+  // in; ?hold=<ms> freezes it at that clip time.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    if (q.has("replay")) void startReplay(undefined, Number(q.get("at")) || 0);
+    const hold = q.get("hold");
+    if (q.has("replay")) void startReplay(undefined, Number(q.get("at")) || 0, hold ? Number(hold) : undefined);
   }, [startReplay]);
 
   useEffect(() => {
@@ -35,9 +44,10 @@ export function Stage() {
   }, []);
 
   return (
-    <main className="stage" data-status={status} data-source={source ?? "none"}>
+    <main ref={stageRef} className="stage" data-status={status} data-source={source ?? "none"}>
       <CyanotypeFilter />
       <video ref={videoRef} className="feed" playsInline muted aria-hidden="true" />
+      {status === "running" && <ParticleScene />}
       <SkeletonOverlay videoRef={videoRef} />
       {status === "running" ? (
         <Controls

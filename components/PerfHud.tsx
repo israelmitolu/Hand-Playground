@@ -3,10 +3,11 @@
 import { useEffect, useRef } from "react";
 import { readFrame, trackerStats } from "@/lib/hands/latest";
 import { RateMeter } from "@/lib/perf/fps";
+import { sceneStats } from "@/lib/particles/stats";
 
 declare global {
   interface Window {
-    __handPlayground?: { stats: () => Record<string, unknown> };
+    __handPlayground?: { stats: () => Record<string, unknown>; pause: (on?: boolean) => void };
   }
 }
 
@@ -28,6 +29,9 @@ export function PerfHud() {
       trackerFps: Math.round(trackerStats.fps),
       inferenceMs: Number(trackerStats.inferenceMs.toFixed(1)),
       delegate: trackerStats.delegate,
+      particles: sceneStats.particles,
+      simType: sceneStats.dataType,
+      bursts: sceneStats.bursts,
       hands: readFrame().hands.map((h) => ({
         hand: h.handedness,
         gesture: h.gesture,
@@ -37,7 +41,12 @@ export function PerfHud() {
         thumb: Number(h.features.thumbSpread.toFixed(2)),
       })),
     });
-    window.__handPlayground = { stats };
+    window.__handPlayground = {
+      stats,
+      pause: (on = true) => {
+        sceneStats.paused = on;
+      },
+    };
 
     const id = window.setInterval(() => {
       const el = ref.current;
@@ -48,6 +57,8 @@ export function PerfHud() {
         ["Tracker", `${s.trackerFps} fps`],
         ["Inference", `${s.inferenceMs} ms`],
         ["Delegate", s.delegate],
+        ["Particles", `${s.particles.toLocaleString("en")} (${s.simType})`],
+        ["Bursts", String(s.bursts)],
         ...s.hands.map(
           (h): [string, string] => [
             `${h.hand} hand`,
@@ -70,6 +81,7 @@ export function PerfHud() {
       cancelAnimationFrame(raf);
       window.clearInterval(id);
       delete window.__handPlayground;
+      sceneStats.paused = false;
     };
   }, []);
 

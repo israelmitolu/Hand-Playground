@@ -24,7 +24,6 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
     let raf = 0;
     let drawnVersion = -1;
     let drawnVisible = false;
-    let videoRect = "";
     let sizeDirty = true;
     const fontFamily = getComputedStyle(canvas).fontFamily;
     const ro = new ResizeObserver(() => (sizeDirty = true));
@@ -55,17 +54,6 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
       const srcW = frame.width || video?.videoWidth || 0;
       const srcH = frame.height || video?.videoHeight || 0;
       const t = fitTransform(srcW, srcH, w, h);
-      // Size the video from the same transform so its pixels sit under the landmarks.
-      const rect = `${t.offsetX}|${t.offsetY}|${srcW * t.scale}|${srcH * t.scale}`;
-      if (video && srcW > 0 && rect !== videoRect) {
-        videoRect = rect;
-        Object.assign(video.style, {
-          left: `${t.offsetX}px`,
-          top: `${t.offsetY}px`,
-          width: `${srcW * t.scale}px`,
-          height: `${srcH * t.scale}px`,
-        });
-      }
       // Joint size follows apparent hand size so far hands don't get fat dots.
       const unit = Math.max(1, Math.min(w, h) / 400);
 

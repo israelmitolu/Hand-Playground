@@ -11,7 +11,14 @@ export class ReplaySource implements HandSource {
 
   constructor(
     private readonly rec: Recording,
-    private readonly opts: { loop?: boolean; now?: () => number; /** ms into the clip to begin at */ startAt?: number } = {},
+    private readonly opts: {
+      loop?: boolean;
+      now?: () => number;
+      /** ms into the clip to begin at */
+      startAt?: number;
+      /** Freeze the clip at this time (ms) and keep re-emitting that frame: stills, screenshots. */
+      holdAt?: number;
+    } = {},
   ) {}
 
   async start(emit: (frame: HandFrame) => void): Promise<void> {
@@ -26,6 +33,15 @@ export class ReplaySource implements HandSource {
     const tick = () => {
       if (this.stopped) return;
       let elapsed = now() - start;
+      const holdAt = this.opts.holdAt;
+      if (holdAt !== undefined && elapsed >= holdAt) {
+        // Jump to the frame at holdAt (a stalled page may have skipped past it),
+        // then re-emit it with a fresh timestamp so smoothing and dwell keep running.
+        while (index + 1 < frames.length && frames[index + 1]!.t <= holdAt) index++;
+        if (index >= 0) emit(decodeFrame(frames[index]!, this.rec.width, this.rec.height, now() - frames[index]!.t));
+        this.raf = requestAnimationFrame(tick);
+        return;
+      }
       if (elapsed >= period) {
         if (this.opts.loop === false) return;
         start += Math.floor(elapsed / period) * period;

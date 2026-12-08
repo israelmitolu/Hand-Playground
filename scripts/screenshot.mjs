@@ -5,6 +5,7 @@
 // is not representative of a real device and is labelled as such.
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
@@ -15,7 +16,15 @@ const opt = (name, dflt) => {
 };
 const slice = opt("slice", "x");
 const only = opt("only", null);
-const PORT = 3100;
+// A free port from the OS, so we never collide with other dev servers.
+const PORT = await new Promise((resolve, reject) => {
+  const srv = createServer();
+  srv.once("error", reject);
+  srv.listen(0, () => {
+    const { port } = srv.address();
+    srv.close(() => resolve(port));
+  });
+});
 const BASE = `http://localhost:${PORT}`;
 const outDir = join(new URL("..", import.meta.url).pathname, "docs/screenshots", `slice-${slice}`);
 mkdirSync(outDir, { recursive: true });
@@ -38,7 +47,7 @@ const SCENARIOS = [
     },
   },
   {
-    name: "live-skeleton-off",
+    name: "live-skeleton-on",
     url: "/?debug",
     steps: async (page) => {
       await page.getByRole("button", { name: "Start camera" }).click();
@@ -79,19 +88,51 @@ const SCENARIOS = [
       await page.getByText("isn’t a hand playground recording").waitFor();
     },
   },
+  // Replay stills: the clip is frozen at `hold` ms; we wait until the HUD
+  // reports the expected gestures, then let particles settle for `settle` ms.
   ...[
-    ["replay-open", 1200],
-    ["replay-pinch", 3200],
-    ["replay-fist", 7000],
-    ["replay-mixed", 9400], // right open palm, left pinching
-  ].map(([name, at]) => ({
+    { name: "replay-follow", at: 0, hold: 1500, expect: { Right: "open", Left: "open" } },
+    { name: "replay-pinch", at: 2400, hold: 3600, expect: { Right: "pinch" } },
+    { name: "replay-fist", at: 6200, hold: 7600, expect: { Right: "fist" } },
+    { name: "replay-mixed", at: 9000, hold: 9800, expect: { Right: "open", Left: "pinch" } },
+  ].map(({ name, at, hold, expect }) => ({
     name,
-    url: `/?debug&replay&at=${at}`,
+    url: `/?debug&replay&at=${at}&hold=${hold}`,
     steps: async (page) => {
-      await page.getByRole("button", { name: "Stop replay" }).waitFor({ timeout: 15000 });
-      await page.waitForTimeout(450);
+      await page.waitForFunction(
+        (want) => {
+          const hands = window.__handPlayground?.stats().hands ?? [];
+          return Object.entries(want).every(([hand, g]) => hands.some((h) => h.hand === hand && h.gesture === g));
+        },
+        expect,
+        { timeout: 20000, polling: 100 },
+      );
+      await page.waitForTimeout(2000);
     },
   })),
+  {
+    // Not held: wait for the fist, then for the burst as the hand opens, then a moment of flight.
+    name: "replay-burst",
+    // Starts well before the fist: shader compilation under software GL can block the page for a second.
+    url: "/?debug&replay&at=6600",
+    steps: async (page) => {
+      await page.waitForFunction(() => window.__handPlayground?.stats().hands?.some((h) => h.gesture === "fist"), null, { timeout: 20000, polling: 50 });
+      const before = await page.evaluate(() => window.__handPlayground.stats().bursts);
+      await page.waitForFunction((b) => window.__handPlayground.stats().bursts > b, before, { timeout: 20000, polling: 30 });
+      await page.waitForTimeout(250);
+      // Taking a screenshot under software WebGL is slow; freeze the field so the image shows this moment.
+      await page.evaluate(() => window.__handPlayground.pause());
+    },
+  },
+  {
+    name: "replay-skeleton",
+    url: "/?replay&at=2400&hold=3600",
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Stop replay" }).waitFor({ timeout: 15000 });
+      await page.keyboard.press("s");
+      await page.waitForTimeout(1600);
+    },
+  },
 ];
 
 async function waitForServer() {
@@ -105,12 +146,6 @@ async function waitForServer() {
   throw new Error("server did not start");
 }
 
-// Refuse to run against a stale server: it would serve an old build.
-const stale = await fetch(BASE).then(() => true, () => false);
-if (stale) {
-  console.error(`Port ${PORT} is already in use. Stop that server first.`);
-  process.exit(1);
-}
 // Run next directly in its own process group so the whole tree can be killed.
 const nextBin = join(new URL("..", import.meta.url).pathname, "node_modules/.bin/next");
 const server = spawn(nextBin, ["start", "-p", String(PORT)], { stdio: "ignore", detached: true });

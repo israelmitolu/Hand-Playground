@@ -109,3 +109,52 @@ describe("fitTransform", async () => {
     expect(toBox(0.5, 0, t).y).toBeGreaterThan(0);
   });
 });
+
+describe("ReplaySource hold", () => {
+  it("holds on the frame at holdAt even if the page stalled past it", async () => {
+    const { ReplaySource } = await import("@/lib/hands/replay");
+    const rec = parseRecording(demo);
+    let clock = 0;
+    const queue: Array<() => void> = [];
+    globalThis.requestAnimationFrame = ((cb: () => void) => (queue.push(cb), queue.length)) as typeof requestAnimationFrame;
+    globalThis.cancelAnimationFrame = () => {};
+    const emitted: number[] = [];
+    const src = new ReplaySource(rec, { startAt: 6200, holdAt: 7600, now: () => clock });
+    await src.start((f) => emitted.push(f.hands.length));
+    const tick = () => queue.shift()?.();
+    tick(); // first frame at 6.2 s: left hand absent
+    clock = 3000; // stall: next tick lands 3 s later, past holdAt
+    tick();
+    tick();
+    src.stop();
+    expect(emitted[0]).toBe(1);
+    expect(emitted.at(-1)).toBe(2); // the 7.6 s frame has both hands
+  });
+});
+
+describe("pipeline under stalls", () => {
+  it("does not reset a hand that stayed in view when frames arrive 600 ms apart", () => {
+    const rec = parseRecording(demo);
+    const p = new HandPipeline();
+    const held = rec.frames[45]!; // 1.5 s: both hands open
+    const sinces = new Set<number>();
+    for (let i = 0; i < 20; i++) {
+      const f = p.process(decodeFrame(held, rec.width, rec.height, i * 600 - held.t));
+      const right = f.hands.find((h) => h.handedness === "Right");
+      if (i > 2 && right) sinces.add(right.gestureSince);
+    }
+    expect(sinces.size).toBe(1);
+  });
+
+  it("still drops a hand that leaves while frames keep coming", () => {
+    const rec = parseRecording(demo);
+    const p = new HandPipeline();
+    const both = rec.frames[45]!;
+    p.process(decodeFrame(both, rec.width, rec.height, 0));
+    const onlyRight = { ...both, hands: both.hands.filter((h) => h.h === "R") };
+    for (let i = 1; i <= 3; i++) p.process(decodeFrame(onlyRight, rec.width, rec.height, i * 33));
+    const back = p.process(decodeFrame(both, rec.width, rec.height, 200));
+    const left = back.hands.find((h) => h.handedness === "Left")!;
+    expect(left.gesture).toBe("none"); // fresh slot: gesture must be re-confirmed
+  });
+});

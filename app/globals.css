@@ -60,7 +60,7 @@ button {
   height: 100%;
 }
 
-/* Positioned and sized inline by SkeletonOverlay (see lib/hands/mapping.ts fitTransform). */
+/* Positioned and sized inline by useVideoFit (see lib/hands/mapping.ts fitTransform). */
 .feed {
   object-fit: fill;
   filter: url(#cyanotype);
@@ -73,6 +73,12 @@ button {
 }
 
 .overlay {
+  pointer-events: none;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
   pointer-events: none;
 }
 

@@ -191,3 +191,96 @@ Headless replay renders at 59–60 fps at both widths. With no inference running
 - **Recording in headless captured only 7–10 frames in 2 s**, because the tracker runs at ~4 fps there. The format and download are verified; the frame rate on a real device isn't.
 - **The overlay draws the same ring for fist and open palm**; only the label tells them apart. Slice 3's particles carry the real feedback.
 - **Notices stay up until the next session starts.**
+
+---
+
+## Slice 3: the particle scene
+
+*2026-12-09*
+
+### What shipped
+
+- **65,536 particles simulated on the GPU** (`components/scene/`).
+  - `GPUComputationRenderer` ping-pongs two float textures (velocity, then position), and the points are drawn with additive blending.
+  - The scene, three.js and R3F load only once a session starts.
+- **Behaviour:**
+  - At rest, particles drift like speckle on photo paper.
+  - With hands in view, each particle belongs to one fingertip of one hand and orbits it.
+  - **Pinch** pulls that hand's particles into a tinted knot between thumb and index.
+  - **Fist** collapses them into an ember on the palm.
+  - **Open palm** fires a one-frame outward impulse from the palm. The pull back home is loosened and then recovers over ~0.4 s, so the spray flies out and returns.
+- **`lib/particles/handForces.ts`** (framework-free, tested): turns smoothed hands into world-space points and eased gesture strengths, and fires a burst on the *rising edge* of open palm (a new `gestureSince`).
+- **The skeleton is now off by default.** The particles are the view; S still toggles the diagnostic skeleton.
+- **If WebGL can't run the simulation, the page falls back to the skeleton** with a one-line notice. This covers an init error from `GPUComputationRenderer`, or any render error caught by an error boundary.
+- **Debug and test hooks** (`?debug` only, since `__handPlayground` exists only with the HUD):
+  - `?hold=<ms>` freezes a replay on one frame for stills.
+  - `window.__handPlayground.pause()` freezes the simulation.
+
+### Decisions
+
+- **World units are half the shorter screen side.** Forces, orbit sizes and burst speed then feel the same on a phone and a desktop. The orthographic camera's zoom is that unit in px.
+- **GPGPU over vertex-shader-only animation** (as planned): attract, collapse and burst all need velocity that persists between frames.
+- **Half-float fallback.** Float render targets are used where `EXT_color_buffer_float` exists, half float otherwise (older mobile GPUs). The HUD shows which is in use.
+- **Sub-stepped simulation.** Each frame is split into steps of at most 1/15 s, stable for these springs, and capped at 0.1 s a frame. Simulated time then matches real time down to ~10 fps, and a stall can't fling particles off screen.
+- **Brightness is compensated for density.** Additive points saturate quickly: about 6,500 points per fingertip clip to flat white and lose the hand's colour.
+  - Per-particle alpha is set per state (dust 0.28, fingertip 0.13, pinch 0.028, fist 0.045).
+  - It's scaled by particle count and by pixel area: a phone's smaller world unit packs the same particles into ~1/5 of the pixels.
+  - The area factor is floored at 0.3, because below ~1/255 per particle an 8-bit canvas drops the contribution entirely.
+- **Rayleigh-distributed orbit radii.** Each cluster is a 2D Gaussian glow: a bright core, a soft edge, no hole and no rim.
+
+### Alternatives rejected
+
+- **Simplex curl noise for drift.** It was replaced by the analytic curl of a sum of sines: divergence-free, a few lines, no imported noise code, and it looks like slow water, which suits the rinse theme.
+- **Bloom post-processing.** It isn't needed at this density, and it would cost a full-screen pass on exactly the devices that are already slow. Slice 4 can reconsider it for the top tier.
+- **Putting particle forces in Zustand or React state.** Same reasoning as the landmarks: everything per-frame is plain arrays read in `useFrame`.
+- **`object-fit` for the video** (from slice 2). The video is now sized by its own `useVideoFit` hook, not by the overlay (see below).
+
+### Measured
+
+Bundle (`scripts/bundle-size.mjs`):
+
+| What | Raw | Gzip |
+|---|---|---|
+| Initial JS for `/` | 583.1 KiB | 182.0 KiB (+2.4 KiB vs slice 2) |
+| Lazy: three.js + R3F + scene chunk | n/a | 240.7 KiB |
+| Lazy: all chunks | 1,070.9 KiB | 288.8 KiB |
+
+From the tests:
+- A burst fires once per open-palm onset: 5 in the 12 s synthetic clip, at 100, 533, 4933, 8733 and 11100 ms, matching the clip's script.
+- Pinch and fist strengths ease to >0.95 while held and <0.05 after.
+- The spring drops below 0.2 on a burst and recovers above 0.9 within 30 frames.
+
+Headless SwiftShader render rate with 65,536 particles, final pass:
+- **Replay:** 12–31 fps (before particles: 59–60).
+- **Camera:** 3–10 fps (before: 15–43). The machine was also running two other Next servers during this run.
+
+This is software rendering, so it says little about a GPU. It does say that **a device without a usable GPU can't run this tier**, which is what slice 4's tiers are for. Real-device fps: **needs real-device measurement.**
+
+### What failed or surprised me (several rounds)
+
+1. **Everything lagged and smeared.** With the first 1/30 s step clamp, a 12 fps headless run simulated at 40% of real time while the replay ran in real time. Particles trailed the hands, and the pinch "knot" was a smeared square. Fixed with sub-stepping.
+2. **Each fingertip cloud became a thin spiral hook.** Orbit angle and orbit radius both came from the same random, so every cluster lay on one curve r(θ). The angle now uses its own hash.
+3. **Saturation, three times over.**
+   - The fingertip clusters went flat white.
+   - The pinch knot became a hard white disc.
+   - At 390, the knot then had a *hole*: brightness was tied to the radius random, so the centre particles were the faintest, and a `discard` threshold removed them.
+   - Fixed with per-state alpha, density compensation, a separate brightness hash, and no threshold.
+4. **The fist was invisible**, then a white donut. A minimum orbit radius left a ring; Rayleigh radii fixed it.
+5. **Burst spam under load.** With the machine busy (3–8 fps), a held open palm fired 10 bursts.
+   - The cause was a slice 2 design flaw: the pipeline dropped a hand after 250 ms of wall time without seeing it, so any stall looked like the hand leaving and coming back.
+   - A hand is now gone only when frames keep arriving without it (one missed frame plus 250 ms, or three missed frames).
+   - This affects live tracking on slow devices too; the headless tracker ran at 150–250 ms per frame. Two tests cover it.
+6. **A regression from my own default change.** Turning the skeleton off by default left the camera video unsized and stretched: the video's sizing code ran after the overlay's "hidden" early return. It now has its own hook (`useVideoFit`), independent of the overlay.
+7. **The replay hold froze on the wrong frame** when shader compilation stalled the page past the hold time. It now jumps to the frame at the hold time; a test covers it.
+8. **The screenshot harness itself.**
+   - Under software GL, taking a screenshot can lag the requested moment by seconds; the "fist" shot once caught the burst after it. The harness now waits for HUD conditions and pauses the simulation.
+   - The fixed port 3100 collided with another project's dev server, so the script now asks the OS for a free port.
+9. **Initial particles started in a square** (rest spots in [-1,1]² before the screen's aspect was applied), which a visitor would have seen as a growing rectangle on load. They now start spread over the screen.
+
+### Known gaps after this slice
+
+- **Nothing here has met a real GPU or a real hand.** Brightness, spring constants and burst speed were tuned on synthetic data in software rendering, and need a pass on real hardware.
+- **Without the skeleton there's no hint of what gestures exist,** so slice 4's intro has to teach them.
+- **At small sizes, the pinch knot and the fist ember differ mainly in colour** (yellow vs white).
+- **The `uMotion` uniform for reduced motion is wired but always 1.** Slice 4 sets it.
+- **No quality tiers yet.** 65,536 particles is the only setting.
