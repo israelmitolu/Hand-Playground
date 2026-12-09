@@ -29,6 +29,7 @@ export function PerfHud() {
       trackerFps: Math.round(trackerStats.fps),
       inferenceMs: Number(trackerStats.inferenceMs.toFixed(1)),
       delegate: trackerStats.delegate,
+      sim: sceneStats.sim,
       particles: sceneStats.particles,
       simType: sceneStats.dataType,
       bursts: sceneStats.bursts,
@@ -57,7 +58,7 @@ export function PerfHud() {
         ["Tracker", `${s.trackerFps} fps`],
         ["Inference", `${s.inferenceMs} ms`],
         ["Delegate", s.delegate],
-        ["Particles", `${s.particles.toLocaleString("en")} (${s.simType})`],
+        ["Simulation", `${s.sim} (${s.simType})`],
         ["Bursts", String(s.bursts)],
         ...s.hands.map(
           (h): [string, string] => [

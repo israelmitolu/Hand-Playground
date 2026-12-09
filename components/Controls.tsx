@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useUI, type SourceLabel } from "@/lib/store";
+import { EFFECTS, useUI, type Effect, type SourceLabel } from "@/lib/store";
 
 const SOURCE_TEXT: Record<Exclude<SourceLabel, null>, string> = {
   camera: "Camera",
   synthetic: "Demo replay (synthetic hands)",
   file: "Your recording",
 };
+
+const EFFECT_TEXT: Record<Effect, string> = { light: "Light", fire: "Fire", ink: "Ink" };
 
 function handLabel(n: number): string {
   if (n === 0) return "No hands in view";
@@ -28,6 +30,8 @@ export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: 
   const recording = useUI((s) => s.recording);
   const notice = useUI((s) => s.notice);
   const toggleSkeleton = useUI((s) => s.toggleSkeleton);
+  const effect = useUI((s) => s.effect);
+  const setEffect = useUI((s) => s.setEffect);
   const fileRef = useRef<HTMLInputElement>(null);
   const live = source === "camera";
 
@@ -41,6 +45,17 @@ export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: 
         </span>
       </p>
       <nav className="controls-actions" aria-label="Playground controls">
+        {EFFECTS.map((e, i) => (
+          <button
+            key={e}
+            type="button"
+            className="button-text"
+            aria-pressed={effect === e}
+            onClick={() => setEffect(e)}
+          >
+            {EFFECT_TEXT[e]} <kbd>{i + 1}</kbd>
+          </button>
+        ))}
         <button type="button" className="button-text" aria-pressed={showSkeleton} onClick={toggleSkeleton}>
           Skeleton <kbd>S</kbd>
         </button>

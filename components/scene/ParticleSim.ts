@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GPUComputationRenderer, type Variable } from "three/examples/jsm/misc/GPUComputationRenderer.js";
 import type { HandForces } from "@/lib/particles/handForces";
 import { MAX_HANDS } from "@/lib/particles/handForces";
-import { POINTS_FRAG, POINTS_VERT, POSITION_FRAG, VELOCITY_FRAG } from "./shaders";
+import { LIGHT, type ParticleShaders } from "./shaders";
 
 const v2 = (n: number) => Array.from({ length: n }, () => new THREE.Vector2());
 const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
@@ -25,7 +25,12 @@ export class ParticleSim {
   private readonly restTex: THREE.DataTexture;
 
   /** `halfView`: half the screen size in world units, so particles start spread over the whole screen. */
-  constructor(renderer: THREE.WebGLRenderer, side: number, halfView: { x: number; y: number } = { x: 1, y: 1 }) {
+  constructor(
+    renderer: THREE.WebGLRenderer,
+    side: number,
+    halfView: { x: number; y: number } = { x: 1, y: 1 },
+    shaders: ParticleShaders = LIGHT,
+  ) {
     this.count = side * side;
     const gpu = new GPUComputationRenderer(side, side, renderer);
     // Full float where the GPU can render to it; half float otherwise (older mobile GPUs).
@@ -50,12 +55,13 @@ export class ParticleSim {
     for (let i = 0; i < this.count; i++) {
       posData[i * 4] = rest[i * 4]! * halfView.x;
       posData[i * 4 + 1] = rest[i * 4 + 1]! * halfView.y;
-      posData[i * 4 + 3] = 1;
+      // w: life for effects that respawn (fire). Start dead at random depths so spawning is staggered.
+      posData[i * 4 + 3] = -Math.random();
     }
     const vel0 = gpu.createTexture();
 
-    this.velVar = gpu.addVariable("textureVelocity", VELOCITY_FRAG, vel0);
-    this.posVar = gpu.addVariable("texturePosition", POSITION_FRAG, pos0);
+    this.velVar = gpu.addVariable("textureVelocity", shaders.velocity, vel0);
+    this.posVar = gpu.addVariable("texturePosition", shaders.position, pos0);
     gpu.setVariableDependencies(this.velVar, [this.posVar, this.velVar]);
     gpu.setVariableDependencies(this.posVar, [this.posVar, this.velVar]);
     Object.assign(this.velVar.material.uniforms, {
@@ -70,7 +76,8 @@ export class ParticleSim {
       uBurst: { value: new Array(MAX_HANDS).fill(0) },
       uMotion: { value: 1 },
     });
-    Object.assign(this.posVar.material.uniforms, { uDt: { value: 0 } });
+    // The position pass gets the same uniforms (fire respawns particles at fingertips there).
+    Object.assign(this.posVar.material.uniforms, this.velVar.material.uniforms);
     this.error = gpu.init();
     this.gpu = gpu;
 
@@ -84,8 +91,8 @@ export class ParticleSim {
     geometry.setAttribute("ref", new THREE.BufferAttribute(ref, 2));
 
     this.material = new THREE.ShaderMaterial({
-      vertexShader: POINTS_VERT,
-      fragmentShader: POINTS_FRAG,
+      vertexShader: shaders.vertex,
+      fragmentShader: shaders.fragment,
       uniforms: {
         tPos: { value: null },
         tVel: { value: null },
@@ -126,7 +133,6 @@ export class ParticleSim {
       (u.uBurst!.value as number[])[h] = forces.burst[h]!;
       (this.material.uniforms.uIsLeft!.value as number[])[h] = forces.isLeft[h]!;
     }
-    this.posVar.material.uniforms.uDt!.value = dt;
 
     this.gpu.compute();
     this.material.uniforms.tPos!.value = this.gpu.getCurrentRenderTarget(this.posVar).texture;

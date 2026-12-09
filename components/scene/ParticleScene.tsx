@@ -1,29 +1,37 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { readFrame } from "@/lib/hands/latest";
 import { HandForces, worldUnit } from "@/lib/particles/handForces";
 import { sceneStats } from "@/lib/particles/stats";
-import { useUI } from "@/lib/store";
+import { useUI, type Effect } from "@/lib/store";
+import { FIRE } from "./fireShaders";
+import { FluidSim } from "./FluidSim";
 import { ParticleSim } from "./ParticleSim";
+import { LIGHT, type ParticleShaders } from "./shaders";
+
+const SHADERS: Record<Exclude<Effect, "ink">, ParticleShaders> = { light: LIGHT, fire: FIRE };
 
 /** Particles per side of the simulation texture: 256² = 65,536. Quality tiers arrive in slice 4. */
 const SIDE = 256;
 const MAX_STEP_DT = 1 / 15;
 const MAX_FRAME_DT = 0.1;
 
-function Field() {
+/** Remounted (key) when the effect changes: each effect has its own simulation. */
+function Field({ effect }: { effect: Exclude<Effect, "ink"> }) {
   const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
   const [sim] = useState(() => {
     const U = worldUnit(size);
-    return new ParticleSim(gl, SIDE, { x: size.width / 2 / U, y: size.height / 2 / U });
+    return new ParticleSim(gl, SIDE, { x: size.width / 2 / U, y: size.height / 2 / U }, SHADERS[effect]);
   });
   const [forces] = useState(() => new HandForces());
 
   useEffect(() => {
     sceneStats.particles = sim.error ? 0 : sim.count;
+    sceneStats.sim = `${sceneStats.particles.toLocaleString("en")} particles`;
     sceneStats.dataType = sim.dataType;
     if (sim.error) fallBack(`[particles] ${sim.error}`);
     return () => {
@@ -50,14 +58,47 @@ function Field() {
     sceneStats.bursts = forces.bursts;
     sim.setScale(2, state.viewport.dpr, U);
     const half = { x: width / 2 / U, y: height / 2 / U };
+    const t0 = state.clock.elapsedTime - elapsed;
     for (let i = 0; i < steps; i++) {
-      sim.step(dt, state.clock.elapsedTime, half, forces);
+      sim.step(dt, t0 + (i + 1) * dt, half, forces);
       // The burst is an impulse: apply it on the first sub-step only.
       if (i === 0) forces.burst.fill(0);
     }
   });
 
   return sim.error ? null : <primitive object={sim.points} />;
+}
+
+/** Ink: a fluid simulation stirred by the hands. */
+function InkField() {
+  const gl = useThree((s) => s.gl);
+  const size = useThree((s) => s.size);
+  const [sim] = useState(() => new FluidSim(gl, size.width, size.height));
+  const [forces] = useState(() => new HandForces());
+
+  useEffect(() => {
+    sceneStats.particles = 0;
+    sceneStats.sim = `fluid ${sim.sim.w}×${sim.sim.h}, dye ${sim.dyeSize.w}×${sim.dyeSize.h}`;
+    sceneStats.dataType = "half";
+    if (sim.error) {
+      console.error(`[ink] ${sim.error}`);
+      const ui = useUI.getState();
+      ui.setNotice("This browser can’t run the ink effect, so fire is shown instead.");
+      ui.setEffect("fire");
+    }
+    return () => sim.dispose();
+  }, [sim]);
+
+  useFrame((state, delta) => {
+    if (sceneStats.paused) return;
+    const elapsed = Math.min(delta, MAX_FRAME_DT);
+    forces.update(readFrame(), elapsed, state.size);
+    sceneStats.bursts = forces.bursts;
+    const U = worldUnit(state.size);
+    sim.step(elapsed, forces, { x: state.size.width / 2 / U, y: state.size.height / 2 / U });
+  });
+
+  return sim.error ? null : <primitive object={sim.mesh} />;
 }
 
 /** If WebGL can't run the particles, say so and show the skeleton instead. */
@@ -82,6 +123,7 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
 }
 
 export default function ParticleScene() {
+  const effect = useUI((s) => s.effect);
   return (
     <div className="scene" aria-hidden="true">
       <SceneBoundary>
@@ -92,7 +134,10 @@ export default function ParticleScene() {
           camera={{ position: [0, 0, 10], near: 0.1, far: 100 }}
           onCreated={({ gl }) => gl.setClearColor(0x000000, 0)}
         >
-          <Field />
+          {effect === "ink" ? <InkField /> : <Field key={effect} effect={effect} />}
+          <EffectComposer multisampling={0}>
+            <Bloom mipmapBlur luminanceThreshold={0.3} luminanceSmoothing={0.3} intensity={0.9} radius={0.45} />
+          </EffectComposer>
         </Canvas>
       </SceneBoundary>
     </div>

@@ -284,3 +284,91 @@ This is software rendering, so it says little about a GPU. It does say that **a 
 - **At small sizes, the pinch knot and the fist ember differ mainly in colour** (yellow vs white).
 - **The `uMotion` uniform for reduced motion is wired but always 1.** Slice 4 sets it.
 - **No quality tiers yet.** 65,536 particles is the only setting.
+
+## Slice 3b: effects (fire, ink, bloom)
+
+*2026-12-09*
+
+The review of slice 3 was blunt: nothing about it was very cool yet. Soft dots orbiting fingertips are correct, but they're not a reason to open the camera. This slice adds two effects and a bloom pass, and makes the effect switchable.
+
+### What shipped
+
+- **Effect switcher:** Light, Fire and Ink.
+  - Use the buttons in the control bar, keys 1, 2 and 3, or `?effect=` in the URL.
+  - **Fire is the default.**
+  - Each effect is its own simulation, remounted on switch.
+- **Fire** (`components/scene/fireShaders.ts`). This runs on the same 65,536-particle GPGPU as Light, with different shaders. Each particle has a life in `position.w` (1 → 0), spawns at a fingertip, rises on buoyancy through turbulence, cools along a black-body ramp (white → yellow → orange → red), then respawns.
+  - **Fingertips:** five candle flames per hand.
+  - **Pinch:** a blue-white torch jet from the palm out through the pinch point.
+  - **Fist:** a smouldering coal on the palm. Respawn is throttled to about 40% of particles, and embers rise slowly.
+  - **Open palm:** a fireball. Half the hand's particles respawn at the palm with Rayleigh-distributed outward speeds. Fast ones start cooler, so the ball has a hot core and a red edge.
+  - **No hands:** sparse embers drift up from the bottom edge (about 5% of particles alive).
+- **Ink** (`components/scene/FluidSim.ts`, `fluidShaders.ts`). This is a 2D stable-fluids simulation, adapted from Pavel Dobryakov's MIT-licensed [WebGL-Fluid-Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation). The licence notice is kept in the shader file.
+  - **What it runs:** velocity, curl, vorticity confinement, divergence, 20 Jacobi pressure iterations, gradient subtraction and advection, on half-float render targets.
+  - **Grid sizes:** 128 cells on the short side for velocity, 512 for dye.
+  - **Fingertips:** stir the fluid with their measured velocity, and leave ink in proportion to the distance moved.
+  - **Pinch:** spins a vortex and bleeds sensitizer-yellow ink.
+  - **Fist:** pulls the fluid in toward the palm.
+  - **Open palm:** blows it out radially.
+  - **No hands:** an occasional slow stroke keeps the screen alive.
+- **Bloom on all effects,** via `@react-three/postprocessing` (pmndrs `postprocessing`): mipmap blur, luminance threshold 0.3, intensity 0.9.
+- **The screenshot harness now renders on this machine's GPU,** through ANGLE's OpenGL backend (`--use-angle=gl`), and prints the renderer. `--software` still forces SwiftShader. It also gained a `replay-play` shot (the clip playing, not held), because the ink is driven by motion and a held frame has none.
+
+### Decisions
+
+- **Fire respawns in both GPGPU passes.** The velocity pass and the position pass both compute "respawn now?" from the same old life, uniforms and per-spawn hash. They agree without a third texture or a CPU round-trip.
+- **Ink stays a grid fluid, not particles advected by a fluid.** Dye on a grid gives continuous, smoky tendrils that 65k points can't. It also costs a fixed amount, independent of how much ink is on screen.
+- **Ink display drops thin dye:** `smoothstep(0.03, 0.15)` on the dye level, then a soft clip.
+  - Without the cutoff, dye diluted to near-nothing still covered the whole screen in a blue haze within seconds, and the video vanished.
+  - With it, ink reads as clouds with edges.
+- **Fingertip speed for Ink is measured over real frame time, but the fluid steps at most 1/30 s.** The first version clamped `dt` before measuring speed. At 3 fps that overestimated speed 10×, and the screen flooded.
+- **Continuous forces (swirl, suction) are scaled per 60 fps frame**, so a slower device doesn't get a weaker vortex.
+- **Bloom over a transparent canvas worked as-is.** The postprocessing passes keep the canvas transparent, and the glow composites over the video. I had planned to render the video into WebGL in case it didn't.
+
+### Alternatives rejected
+
+- **three.quarks / three-nebula particle systems for fire.** They're CPU-emitter systems built around sprites and textures. Fire on the existing GPGPU reuses the hand uniforms, costs nothing extra in the bundle, and keeps 65k particles on any GPU that runs Light.
+- **Pavel's original code as a dependency.** It isn't packaged. It owns its own canvas and input, and includes bloom and sunrays we already get from postprocessing. Porting the ten shaders (~200 lines) into three.js materials was smaller than adapting it.
+- **A fluid-driven fire** (fire as hot dye with buoyancy in the grid). It looks better than particles at rest, but loses the sharp sparks and the per-finger candle shapes. Worth revisiting.
+
+### Measured
+
+**Render rate on this laptop's integrated GPU (Intel UHD 630, Mesa, headless Chromium through ANGLE GL), with replay input and bloom on:**
+- **Light, Fire, Ink:** 59–60 fps in every shot, at both 390×844 and 1440×900.
+- That is the vsync cap. Headroom above it isn't measured yet. The quality tiers in slice 4 need a frame-time measurement, not an fps one, to see it.
+
+**The same scenes under SwiftShader (software):**
+
+| Setup | 1440×900 | 390×844 |
+|---|---|---|
+| Fire, no bloom | 34–42 fps | 38–51 fps |
+| Fire, with bloom | 1–3 fps | 6–10 fps |
+
+Bloom's mipmap chain is the expensive part on a CPU. A device without a usable GPU must run with bloom off; this feeds slice 4's tiers.
+
+**Ink grid sizes** (shown in the HUD):
+- 1440×900: velocity 205×128, dye 819×512.
+- 390×844: velocity 128×277, dye 512×1108.
+
+**Bundle:**
+- Initial JS for `/` is unchanged at 182.1 KiB gzip.
+- The lazy scene chunk grew from 240.7 to **286.2 KiB gzip** (+45.5 KiB: postprocessing plus the two effects).
+- 31 tests pass. Nothing new is unit-tested, because these are shader effects; the screenshots are their check.
+
+### What failed or surprised me
+
+1. **The first fireball was a donut.** Uniform outward speeds with a minimum leave a hole after 250 ms. Rayleigh speeds fixed it, the same lesson as slice 3's orbit radii.
+2. **Flames leaned like comets.** The turbulence was the slow, large-scale drift field borrowed from Light, which acts as wind. Sampling it at 9× the frequency and 3× the speed turns it into flicker, and the flames now stand up.
+3. **The first fist was a horizontal smear.** Long-lived, slow embers were carried sideways by the same wind.
+4. **Ink flooded the screen twice:**
+   - first from the clamped-`dt` speed bug;
+   - then at a real 60 fps, because ink per frame was tuned at 3 fps.
+   - **Tuning in software rendering was misleading for anything frame-rate dependent.** Moving the harness onto the GPU should have come first.
+5. **A real GPU was available to headless Chromium all along.** `--use-angle=gl` finds the Intel iGPU. Every fps number before this slice was SwiftShader.
+
+### What looks off
+
+- **Bloom draws faint concentric bands** in the dark background around bright areas. This is 8-bit quantisation of the wide, low-level glow, visible on close inspection at 1440.
+- **The synthetic replay never stops moving,** so Ink always looks busier in the shots than it will with a real hand that rests.
+- **Fingertip spawn points are white-hot dots** during a fireball, because flames respawn there while the burst is in flight.
+- **Pinch ink is yellow over blue, so it mixes to a muddy green-grey** where they overlap.

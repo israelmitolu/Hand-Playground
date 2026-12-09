@@ -10,7 +10,7 @@
  * Cheaper than simplex curl noise and looks like slow water, which suits
  * a print being rinsed.
  */
-const FLOW = /* glsl */ `
+export const FLOW = /* glsl */ `
 vec2 flow(vec2 p, float t) {
   float a = 1.7 * p.x + 0.6 * t;
   float b = 1.3 * p.y - 0.4 * t;
@@ -22,7 +22,7 @@ vec2 flow(vec2 p, float t) {
 `;
 
 /** Cheap per-particle hash in [0,1), independent of the rest texture's randoms. */
-const HASH = /* glsl */ `
+export const HASH = /* glsl */ `
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -31,7 +31,7 @@ float hash12(vec2 p) {
 `;
 
 /** Which hand slot a particle belongs to: its own if present, else the other one. */
-const PICK_HAND = /* glsl */ `
+export const PICK_HAND = /* glsl */ `
 int pickHand(float r, vec4 hands[2]) {
   int h = r < 0.5 ? 0 : 1;
   if (hands[h].x < 0.5 && hands[1 - h].x > hands[h].x) h = 1 - h;
@@ -40,7 +40,8 @@ int pickHand(float r, vec4 hands[2]) {
 `;
 
 // GPUComputationRenderer injects: uniform sampler2D texturePosition, textureVelocity; #define resolution.
-export const VELOCITY_FRAG = /* glsl */ `
+/** Uniforms every particle effect's velocity pass receives (see ParticleSim.step). */
+export const SIM_UNIFORMS = /* glsl */ `
 uniform float uTime;
 uniform float uDt;
 uniform vec2 uView;
@@ -51,6 +52,10 @@ uniform vec2 uPinch[2];
 uniform vec2 uPalm[2];
 uniform float uBurst[2];
 uniform float uMotion;   // 1 normal, lower = calmer (reduced motion)
+`;
+
+export const VELOCITY_FRAG = /* glsl */ `
+${SIM_UNIFORMS}
 ${FLOW}
 ${HASH}
 ${PICK_HAND}
@@ -163,3 +168,18 @@ void main() {
   gl_FragColor = vec4(vColor * a, a);
 }
 `;
+
+export interface ParticleShaders {
+  velocity: string;
+  position: string;
+  vertex: string;
+  fragment: string;
+}
+
+/** The original look: fingertip glows in the cyanotype palette. */
+export const LIGHT: ParticleShaders = {
+  velocity: VELOCITY_FRAG,
+  position: POSITION_FRAG,
+  vertex: POINTS_VERT,
+  fragment: POINTS_FRAG,
+};

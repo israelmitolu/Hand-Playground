@@ -1,8 +1,9 @@
 // Screenshots every scenario at 390px and 1440px against a production build.
-//   pnpm build && pnpm shots [--slice N] [--only name]
+//   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect light|fire]
 // Uses Chromium's fake camera (a synthetic test pattern, no hand in it).
-// Headless Chromium renders WebGL in software (SwiftShader): FPS printed here
-// is not representative of a real device and is labelled as such.
+// WebGL runs on this machine's GPU through ANGLE's OpenGL backend; the GPU in
+// use is printed. --software forces SwiftShader (CPU rendering), which is far
+// slower than any real device: label numbers from it as such.
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:net";
@@ -15,7 +16,9 @@ const opt = (name, dflt) => {
   return i >= 0 ? args[i + 1] : dflt;
 };
 const slice = opt("slice", "x");
-const only = opt("only", null);
+const only = opt("only", null)?.split(",") ?? null;
+const effect = opt("effect", null);
+const software = args.includes("--software");
 // A free port from the OS, so we never collide with other dev servers.
 const PORT = await new Promise((resolve, reject) => {
   const srv = createServer();
@@ -125,6 +128,16 @@ const SCENARIOS = [
     },
   },
   {
+    // Not held: the clip plays for a few seconds, so motion-driven effects (ink) have something to show.
+    name: "replay-play",
+    url: "/?debug&replay&at=1000",
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Stop replay" }).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(4000);
+      await page.evaluate(() => window.__handPlayground.pause());
+    },
+  },
+  {
     name: "replay-skeleton",
     url: "/?replay&at=2400&hold=3600",
     steps: async (page) => {
@@ -165,12 +178,22 @@ try {
     args: [
       "--use-fake-ui-for-media-stream",
       "--use-fake-device-for-media-stream",
-      "--enable-unsafe-swiftshader",
       "--ignore-gpu-blocklist",
+      ...(software ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--use-angle=gl", "--enable-gpu"]),
     ],
   });
+  {
+    const probe = await browser.newPage();
+    const gpu = await probe.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+      return gl ? gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : "no WebGL2";
+    });
+    console.log(`WebGL renderer: ${gpu}`);
+    await probe.close();
+  }
   for (const sc of SCENARIOS) {
-    if (only && sc.name !== only) continue;
+    if (only && !only.includes(sc.name)) continue;
     for (const vp of VIEWPORTS) {
       const ctx = await browser.newContext({
         acceptDownloads: true,
@@ -185,9 +208,10 @@ try {
         if (m.type() === "error" || m.type() === "warning") problems.push(`${m.type()}: ${m.text()}`);
       });
       try {
-        await page.goto(BASE + sc.url, { waitUntil: "networkidle" });
+        const url = effect ? `${sc.url}${sc.url.includes("?") ? "&" : "?"}effect=${effect}` : sc.url;
+        await page.goto(BASE + url, { waitUntil: "networkidle" });
         await sc.steps?.(page, vp);
-        const file = join(outDir, `${sc.name}-${vp.name}.png`);
+        const file = join(outDir, `${sc.name}${effect ? `-${effect}` : ""}-${vp.name}.png`);
         await page.screenshot({ path: file });
         const stats = await page.evaluate(() => window.__handPlayground?.stats() ?? null);
         console.log(`✓ ${sc.name} @ ${vp.name}  ${file}`);
