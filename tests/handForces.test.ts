@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HandPipeline } from "@/lib/hands/pipeline";
 import { decodeFrame, parseRecording } from "@/lib/hands/recording";
-import { HandForces, worldUnit } from "@/lib/particles/handForces";
+import { HandForces, palmSideways, worldUnit } from "@/lib/particles/handForces";
 import demo from "@/public/replays/demo.json";
 
 const rec = parseRecording(demo);
@@ -10,13 +10,13 @@ const view = { width: 1440, height: 900 };
 function play(view: { width: number; height: number }) {
   const pipeline = new HandPipeline();
   const forces = new HandForces();
-  const log: Array<{ t: number; burst: number[]; state: number[] }> = [];
+  const log: Array<{ t: number; burst: number[]; state: number[]; side: number[]; left: number[] }> = [];
   let last = 0;
   for (const f of rec.frames) {
     const frame = pipeline.process(decodeFrame(f, rec.width, rec.height));
     forces.update(frame, (f.t - last) / 1000 || 1 / 30, view);
     last = f.t;
-    log.push({ t: f.t, burst: [...forces.burst], state: [...forces.state] });
+    log.push({ t: f.t, burst: [...forces.burst], state: [...forces.state], side: [...forces.side], left: [...forces.isLeft] });
   }
   return { forces, log };
 }
@@ -56,5 +56,56 @@ describe("HandForces", () => {
     for (let k = 0; k < forces.tips.length; k += 2) {
       expect(Math.abs(forces.tips[k]!)).toBeLessThan(390 / 2 / worldUnit({ width: 390, height: 844 }) + 0.5);
     }
+  });
+});
+
+describe("palmSideways", () => {
+  it("sees the synthetic clip's left hand turn sideways (2.8–4.6 s) and nothing else", () => {
+    const { log } = play(view);
+    const sideways = (l: (typeof log)[number], left: boolean) =>
+      Math.max(...l.side.map((v, s) => (l.left[s] === (left ? 1 : 0) ? v : 0)));
+    const during = log.filter((l) => l.t > 3000 && l.t < 4500);
+    const outside = log.filter((l) => l.t < 2000 || l.t > 5800);
+    console.log(`[measured] left-hand sideways 3.0–4.5 s: min ${Math.min(...during.map((l) => sideways(l, true))).toFixed(2)}; any hand outside 2–5.8 s: max ${Math.max(...outside.map((l) => Math.max(sideways(l, true), sideways(l, false)))).toFixed(2)}`);
+    for (const l of during) expect(sideways(l, true)).toBeGreaterThan(0.9);
+    for (const l of outside) expect(Math.max(sideways(l, true), sideways(l, false))).toBeLessThan(0.1);
+  });
+
+  // A flat palm in pixel units, facing the camera: wrist, then index, middle, pinky knuckles.
+  const palm = (roll: number) => {
+    const pts: Record<number, [number, number, number]> = {
+      0: [0, 0, 0],
+      5: [35, -95, 0],
+      9: [0, -100, 0],
+      13: [-27, -94, 0],
+      17: [-50, -80, 0],
+    };
+    // Roll about the palm's long axis (y): x turns into depth.
+    const lm = Array.from({ length: 21 }, (_, i) => {
+      const [x, y, z] = pts[i] ?? [0, 0, 0];
+      const c = Math.cos(roll);
+      const s = Math.sin(roll);
+      return { x: (500 + x * c - z * s) / 1000, y: (500 + y) / 1000, z: (x * s + z * c) / 1000 };
+    });
+    return lm;
+  };
+  const deg = Math.PI / 180;
+
+  it("is 0 facing the camera and 1 edge-on, whatever the in-plane angle", () => {
+    expect(palmSideways(palm(0), 1000, 1000)).toBe(0);
+    expect(palmSideways(palm(30 * deg), 1000, 1000)).toBe(0);
+    expect(palmSideways(palm(80 * deg), 1000, 1000)).toBe(1);
+    expect(palmSideways(palm(-80 * deg), 1000, 1000)).toBe(1);
+  });
+
+  it("still sees a sideways palm when depth is flattened (z unreliable)", () => {
+    const flat = palm(80 * deg).map((p) => ({ ...p, z: p.z * 0.2 }));
+    expect(palmSideways(flat, 1000, 1000)).toBeGreaterThan(0.9);
+  });
+
+  it("is in between part-way round", () => {
+    const v = palmSideways(palm(60 * deg), 1000, 1000);
+    expect(v).toBeGreaterThan(0.1);
+    expect(v).toBeLessThan(0.9);
   });
 });

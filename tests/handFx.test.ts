@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { HandForces } from "@/lib/particles/handForces";
-import { FireController, OrbController } from "@/lib/vfx/handFx";
+import { FistCharge, OrbController } from "@/lib/vfx/handFx";
 
 type G = "open" | "pinch" | "fist" | "none" | "gone";
 
 /** Puts hand 0 into a gesture directly (the eased strengths fully settled). */
 function pose(f: HandForces, g: G, burst = 0) {
   f.state[0] = g === "gone" ? 0 : 1;
+  f.seen[0] = g === "gone" ? 0 : 1;
   f.state[1] = g === "pinch" ? 1 : 0;
   f.state[2] = g === "fist" ? 1 : 0;
   f.open[0] = g === "open" ? 1 : 0;
@@ -69,32 +70,40 @@ describe("orb", () => {
   });
 });
 
-describe("fireball", () => {
-  it("is thrown by opening the hand soon after a fist, and only then", () => {
+describe("fist charge", () => {
+  it("charges over ~1 s of fist and explodes once when the hand opens", () => {
     const f = new HandForces();
-    const fire = new FireController();
-    // Open palm onset with no fist before: nothing.
-    pose(f, "open", 4);
-    expect(fire.update(f, 1 / 60)).toBe(false);
-    hold(fire, f, "fist", 0.5);
-    hold(fire, f, "none", 0.4);
-    pose(f, "open", 4);
-    expect(fire.update(f, 1 / 60)).toBe(true);
-    expect(fire.fireballs).toHaveLength(1);
-    // It rises, slows, and is gone after its life.
-    const y0 = fire.fireballs[0]!.y;
-    hold(fire, f, "open", 0.5);
-    expect(fire.fireballs[0]!.y).toBeGreaterThan(y0);
-    hold(fire, f, "open", 1);
-    expect(fire.fireballs).toHaveLength(0);
+    const c = new FistCharge();
+    expect(hold(c, f, "fist", 0.5)).toBe(0);
+    expect(c.charge[0]).toBeGreaterThan(0.4);
+    expect(c.charge[0]).toBeLessThan(0.6);
+    hold(c, f, "fist", 0.6);
+    expect(c.charge[0]).toBe(1);
+    expect(hold(c, f, "open", 0.1)).toBe(1);
+    expect(c.blasts).toHaveLength(1);
+    const b = c.blasts[0]!;
+    expect([b.x, b.y, b.strength, b.size]).toEqual([0.2, -0.1, 1, 0.3].map((v) => expect.closeTo(v, 5)));
+    expect(c.charge[0]).toBe(0);
+    hold(c, f, "open", 1.2);
+    expect(c.blasts).toHaveLength(0);
   });
 
-  it("needs the fist to be recent", () => {
+  it("does nothing for a quick fist (under the minimum charge)", () => {
     const f = new HandForces();
-    const fire = new FireController();
-    hold(fire, f, "fist", 0.5);
-    hold(fire, f, "none", 1.2);
-    pose(f, "open", 4);
-    expect(fire.update(f, 1 / 60)).toBe(false);
+    const c = new FistCharge();
+    hold(c, f, "fist", 0.15);
+    expect(hold(c, f, "open", 0.3)).toBe(0);
+  });
+
+  it("releases into any non-fist pose, but not when tracking loses the hand", () => {
+    const f = new HandForces();
+    const c = new FistCharge();
+    hold(c, f, "fist", 0.8);
+    expect(hold(c, f, "none", 0.1)).toBe(1);
+    hold(c, f, "fist", 0.8);
+    expect(hold(c, f, "gone", 1)).toBe(0);
+    expect(c.charge[0]).toBe(0);
+    // Coming back open after that is not a release either.
+    expect(hold(c, f, "open", 0.2)).toBe(0);
   });
 });

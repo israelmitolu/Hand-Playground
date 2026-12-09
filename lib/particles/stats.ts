@@ -1,7 +1,7 @@
 /** Read by the debug readout. Written by the particle scene; no React. */
 export const sceneStats = {
   particles: 0,
-  /** What the current effect simulates, for the readout, e.g. "65,536 particles" or "fluid 205×128". */
+  /** What the current effect simulates, for the readout, e.g. "65,536 particles" or "cel-shaded fire". */
   sim: "none",
   bursts: 0,
   /** Orb releases or fireballs thrown (cel-shaded effects). */

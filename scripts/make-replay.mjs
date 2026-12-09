@@ -124,6 +124,8 @@ const HANDS = [
     keys: [[0, "open"], [5.5, "open"], [5.8, null], [7.2, "relaxed"], [8.6, "relaxed"], [9.0, "pinch"], [10.6, "pinch"],
       [11.0, "open"], [12, "open"]],
     center: (t) => [0.68 + 0.05 * Math.sin(t * 0.6 + 1), 0.58 + 0.04 * Math.sin(t * 1.1)],
+    // 2.2–5.0 s: the open hand turns edge-on (palm up, fingers pointing inward), as if holding something.
+    turn: (t) => ramp(t, 2.2, 2.8) * (1 - ramp(t, 4.6, 5.2)),
   },
 ];
 
@@ -139,6 +141,12 @@ const ANNOTATIONS = [
   { hand: "Left", from: 11200, to: 12000, gesture: "open" },
 ];
 
+/** 0 before t0, 1 after t1, eased between. */
+function ramp(t, t0, t1) {
+  const k = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+  return k * k * (3 - 2 * k);
+}
+
 const r4 = (n) => Math.round(n * 1e4) / 1e4;
 const frames = [];
 for (let i = 0; i < FPS * DURATION; i++) {
@@ -149,13 +157,19 @@ for (let i = 0; i < FPS * DURATION; i++) {
     if (!pose) continue;
     const [cx, cy] = hand.center(t);
     const P = 0.17 * H * (1 + 0.1 * Math.sin(t * 0.5)); // palm length in px; size changes to test scale invariance
-    const a = 0.15 * Math.sin(t * 0.7 + (hand.side > 0 ? 0 : 2)); // tilt
+    const turn = hand.turn?.(t) ?? 0;
+    // In-plane tilt; a turned hand also leans its fingers toward the middle of the frame.
+    const a = 0.15 * Math.sin(t * 0.7 + (hand.side > 0 ? 0 : 2)) - hand.side * 1.15 * turn;
+    // Roll about the palm's long axis: across-the-palm turns into depth.
+    const roll = 1.35 * turn;
     const vDir = [Math.sin(a), -Math.cos(a)];
     const uDir = [hand.side * Math.cos(a), hand.side * Math.sin(a)];
     // Wrist placed so the palm centre sits at (cx, cy).
     const wx = cx * W - P * 0.5 * vDir[0];
     const wy = cy * H - P * 0.5 * vDir[1];
-    const lm = handPoints(pose).flatMap(([u, v, w]) => {
+    const lm = handPoints(pose).flatMap(([u0, v, w0]) => {
+      const u = u0 * Math.cos(roll) - w0 * Math.sin(roll);
+      const w = u0 * Math.sin(roll) + w0 * Math.cos(roll);
       const px = wx + P * (u * uDir[0] + v * vDir[0]);
       const py = wy + P * (u * uDir[1] + v * vDir[1]);
       return [

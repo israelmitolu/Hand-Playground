@@ -1,6 +1,6 @@
 import { fitTransform, toBox } from "../hands/mapping";
 import { FINGERTIPS, LM } from "../hands/skeleton";
-import type { ProcessedFrame, ProcessedHand } from "../hands/types";
+import type { Point3, ProcessedFrame, ProcessedHand } from "../hands/types";
 
 export const MAX_HANDS = 2;
 
@@ -15,7 +15,42 @@ export const FORCE_TUNING = {
   /** After a burst the spring pulling particles home drops to (1 - burstSlack) and recovers with this time constant. */
   burstSlack: 0.9,
   burstRecover: 0.4,
+  /** Time constant for the sideways-palm strength: slower than gestures, so a held flame doesn't flicker. */
+  sideEase: 0.15,
 } as const;
+
+const PALM = [LM.WRIST, LM.INDEX_MCP, LM.MIDDLE_MCP, LM.RING_MCP, LM.PINKY_MCP] as const;
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * How far the palm is turned edge-on to the camera: 0 facing it, 1 sideways
+ * (as if holding something on an upturned palm). Two estimates, and the more
+ * sideways one wins:
+ * - 3D: how much the palm's normal (knuckle line × palm axis, with MediaPipe's
+ *   relative z) points at the camera.
+ * - 2D: the knuckle span on screen against the palm's length on screen, which
+ *   is about 0.8 facing the camera and shrinks as the hand turns. This one
+ *   doesn't rely on z, which is the noisiest coordinate.
+ */
+export function palmSideways(lm: ReadonlyArray<Point3>, width: number, height: number): number {
+  const w = lm[LM.WRIST];
+  const im = lm[LM.INDEX_MCP];
+  const mm = lm[LM.MIDDLE_MCP];
+  const pm = lm[LM.PINKY_MCP];
+  if (!w || !im || !mm || !pm) return 0;
+  const sx = width || 1;
+  const sy = height || 1;
+  const a = [(im.x - pm.x) * sx, (im.y - pm.y) * sy, (im.z - pm.z) * sx] as const;
+  const b = [(mm.x - w.x) * sx, (mm.y - w.y) * sy, (mm.z - w.z) * sx] as const;
+  const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] as const;
+  const facing3 = Math.abs(n[2]) / (Math.hypot(n[0], n[1], n[2]) || 1);
+  const facing2 = Math.hypot(a[0], a[1]) / (Math.hypot(b[0], b[1]) || 1) / 0.8;
+  return 1 - smoothstep(0.35, 0.65, Math.min(facing3, facing2));
+}
 
 /**
  * World space for the particle scene: the origin is the screen centre and one
@@ -52,6 +87,12 @@ export class HandForces {
   readonly open = new Float32Array(MAX_HANDS);
   /** Per hand: wrist to middle-finger knuckle, in world units (how big the hand looks). */
   readonly size = new Float32Array(MAX_HANDS).fill(0.3);
+  /** Per hand: 1 if the tracker reports it this frame (presence, in state, eases). */
+  readonly seen = new Uint8Array(MAX_HANDS);
+  /** Per hand: 0 with the palm facing the camera, 1 with it turned edge-on (held sideways), eased. */
+  readonly side = new Float32Array(MAX_HANDS);
+  /** Per hand: the top edge of the palm, where something held in it would rest. */
+  readonly top = new Float32Array(MAX_HANDS * 2);
 
   private readonly lastOpenSince: number[] = Array(MAX_HANDS).fill(Number.NaN);
   private readonly sinceBurst: number[] = Array(MAX_HANDS).fill(Infinity);
@@ -79,6 +120,7 @@ export class HandForces {
     for (const h of frame.hands) if (h.slot < MAX_HANDS) bySlot[h.slot] = h;
 
     this.burst.fill(0);
+    this.seen.fill(0);
     for (let s = 0; s < MAX_HANDS; s++) {
       const hand = bySlot[s];
       const o = s * 4;
@@ -111,7 +153,17 @@ export class HandForces {
           this.palm[s * 2] = x;
           this.palm[s * 2 + 1] = y;
         }
+        this.seen[s] = 1;
         this.isLeft[s] = hand.handedness === "Left" ? 1 : 0;
+        let topY = -Infinity;
+        for (const idx of PALM) {
+          const lm = hand.landmarks[idx];
+          if (lm) topY = Math.max(topY, toWorld(lm.x, lm.y)[1]);
+        }
+        if (topY > -Infinity) {
+          this.top[s * 2] = this.palm[s * 2]!;
+          this.top[s * 2 + 1] = topY;
+        }
         const mm = hand.landmarks[LM.MIDDLE_MCP];
         if (w && mm) {
           const [ax, ay] = toWorld(w.x, w.y);
@@ -135,6 +187,8 @@ export class HandForces {
       const fist = hand?.gesture === "fist" ? 1 : 0;
       const open = hand?.gesture === "open" ? 1 : 0;
       this.open[s] = this.open[s]! + (open - this.open[s]!) * k;
+      const side = hand ? palmSideways(hand.landmarks, frame.width, frame.height) : 0;
+      this.side[s] = this.side[s]! + (side - this.side[s]!) * ease(T.sideEase);
       this.state[o + 1] = this.state[o + 1]! + (pinch - this.state[o + 1]!) * k;
       this.state[o + 2] = this.state[o + 2]! + (fist - this.state[o + 2]!) * k;
       this.state[o + 3] = 1 - T.burstSlack * Math.exp(-this.sinceBurst[s]! / T.burstRecover);

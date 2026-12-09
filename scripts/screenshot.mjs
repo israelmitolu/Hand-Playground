@@ -1,5 +1,5 @@
 // Screenshots every scenario at 390px and 1440px against a production build.
-//   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect light|fire]
+//   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect orb|fire|bluefire|lightning|light]
 // Uses Chromium's fake camera (a synthetic test pattern, no hand in it).
 // WebGL runs on this machine's GPU through ANGLE's OpenGL backend; the GPU in
 // use is printed. --software forces SwiftShader (CPU rendering), which is far
@@ -147,6 +147,8 @@ const SCENARIOS = [
     { name: "replay-follow", at: 0, hold: 1500, expect: { Right: "open", Left: "open" } },
     { name: "replay-pinch", at: 2400, hold: 3600, expect: { Right: "pinch" } },
     { name: "replay-fist", at: 6200, hold: 7600, expect: { Right: "fist" } },
+    // Fire, Blue fire, Lightning: a held fist, charged (the clip is frozen mid-fist, so the charge fills).
+    { name: "replay-charge", at: 6600, hold: 8000, expect: { Right: "fist" } },
     { name: "replay-mixed", at: 9000, hold: 9800, expect: { Right: "open", Left: "pinch" } },
   ].map(({ name, at, hold, expect }) => ({
     name,
@@ -178,7 +180,8 @@ const SCENARIOS = [
     },
   },
   {
-    // Orb: open palm charges, fist releases (Right hand, ~6.6 s). Fire: fist then open throws a fireball (~8.8 s).
+    // Orb: open palm charges, fist releases (Right hand, ~6.6 s). Fire, Blue fire, Lightning: the fist held
+    // from 6.4 s charges, and opening it at ~8.6 s explodes.
     name: "replay-release",
     url: "/?debug&replay&at=5000",
     steps: async (page) => {
@@ -188,7 +191,7 @@ const SCENARIOS = [
     },
   },
   {
-    // Not held: the clip plays for a few seconds, so motion-driven effects (ink) have something to show.
+    // Not held: the clip plays for a few seconds, so the effects are caught mid-motion.
     name: "replay-play",
     url: "/?debug&replay&at=1000",
     steps: async (page) => {

@@ -57,16 +57,22 @@ const GUIDES: Record<Effect, Array<[string, string, string?]>> = {
     ["Make a fist", "Release it.", "Release it (no flash or shake with reduced motion)."],
   ],
   fire: [
-    ["Open your hand", "Hold a flame."],
+    ["Open your hand", "Hold a swirling flame."],
+    ["Turn it sideways", "Rest the flame on your palm."],
     ["Pinch", "Shoot fire from your fingertips."],
-    ["Make a fist", "Set it alight."],
-    ["Fist, then open", "Throw a fireball.", "Throw a fireball (off with reduced motion)."],
+    ["Hold a fist, then open", "Charge it, then explode.", "Charge it, then explode (no flash or shake with reduced motion)."],
   ],
-  ink: [
-    ["Move", "Stir the ink."],
-    ["Pinch", "Spin a whirlpool."],
-    ["Fist", "Pull the ink in."],
-    ["Open your hand", "Blow it away.", "Blow it away, gently."],
+  bluefire: [
+    ["Open your hand", "Hold a swirling blue flame."],
+    ["Turn it sideways", "Rest the flame on your palm."],
+    ["Pinch", "Shoot blue fire from your fingertips."],
+    ["Hold a fist, then open", "Charge it, then explode.", "Charge it, then explode (no flash or shake with reduced motion)."],
+  ],
+  lightning: [
+    ["Spread your fingers", "Lightning jumps between them."],
+    ["Open or turn sideways", "Hold a ball of lightning."],
+    ["Pinch", "Fire a bolt."],
+    ["Hold a fist, then open", "Charge it, then burst.", "Charge it, then burst (no flash or shake with reduced motion)."],
   ],
   light: [
     ["Move", "The light follows your fingertips."],

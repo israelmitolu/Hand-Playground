@@ -76,16 +76,20 @@ vec3 rot3(vec3 v, vec3 a, float t) {
   return v * cos(t) + cross(a, v) * sin(t) + a * dot(a, v) * (1.0 - cos(t));
 }
 
-/** Thin twisted stripes around an axis, spinning. 1 on a line, 0 off it. */
-float swirl(vec3 n, vec3 axis, float speed, float count, float twist, float width) {
+/**
+ * Distance to the nearest of a few broad streaks wound around an axis and
+ * spinning: 0 on a streak's centre line, 0.5 halfway between two. Divided by a
+ * taper, so streaks are fat at the equator and thin to points toward the
+ * poles: commas, not stripes.
+ */
+float swirl(vec3 n, vec3 axis, float speed, float count, float twist) {
   axis = normalize(axis);
   vec3 u = normalize(cross(axis, vec3(0.31, 0.95, 0.07)));
   vec3 v = cross(axis, u);
   float lon = atan(dot(n, v), dot(n, u)) - uTime * speed * uMotion;
   float lat = dot(n, axis);
   float s = fract(lon / 6.2831853 * count + lat * twist);
-  float d = abs(s - 0.5);
-  return 1.0 - smoothstep(width - 0.03, width + 0.01, d);
+  return abs(s - 0.5) / (0.25 + 0.75 * (1.0 - lat * lat));
 }
 
 void main() {
@@ -137,7 +141,7 @@ void main() {
     float c = 0.22 + 0.18 * fi;
     q.y /= c;
     float d = abs(length(q) - (1.22 + 0.14 * fi)) * c;
-    float line = 1.0 - smoothstep(0.022, 0.04, d);
+    float line = 1.0 - smoothstep(0.014, 0.028, d);
     float front = step(0.0, q.y);
     // The back half hides behind the sphere.
     float vis = line * max(front, step(1.0, r));
@@ -154,16 +158,16 @@ void main() {
     vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r * r)));
     // Mostly saturated blue, so the white swirl lines read; a small hot core.
     vec3 c = DEEP;
-    c = mix(c, MID, 1.0 - band(rr, 0.86));
-    c = mix(c, PALE, 1.0 - band(rr, 0.42));
-    // One dominant vortex (many thin lines, all turning the same way) and a
-    // fainter cross-current: reads as one spinning mass, not a tangle.
-    float lines = max(swirl(n, vec3(0.25, 1.0, 0.3), 10.0, 7.0, 3.0, 0.05),
-                      0.6 * swirl(n, vec3(1.0, -0.2, 0.4), -6.0, 4.0, -2.0, 0.035));
-    // Lines fade toward the limb, where the sphere turns away.
-    lines *= smoothstep(0.02, 0.3, n.z);
-    c = mix(c, WHITE, lines);
-    c = mix(c, WHITE, 1.0 - band(rr, 0.2 + 0.05 * sin(t * 13.0)));
+    c = mix(c, MID, 1.0 - band(rr, 0.8));
+    // Three broad streaks, all turning one way: a pale stroke with a white
+    // centre, so each reads as one bold mark (inked, then highlighted).
+    float d = swirl(n, vec3(0.25, 1.0, 0.3), 9.0, 3.0, 1.3);
+    // Streaks thin out toward the limb, where the sphere turns away.
+    d /= 0.35 + 0.65 * smoothstep(0.0, 0.45, n.z);
+    c = mix(c, PALE, 1.0 - band(d, 0.15));
+    c = mix(c, WHITE, 1.0 - band(d, 0.075));
+    c = mix(c, PALE, 1.0 - band(rr, 0.26 + 0.04 * sin(t * 13.0)));
+    c = mix(c, WHITE, 1.0 - band(rr, 0.15 + 0.03 * sin(t * 13.0)));
     col = mix(col, c, inside);
     alpha = max(alpha, inside);
   }
@@ -177,13 +181,13 @@ void main() {
 }
 `;
 
-/** Shockwave when the orb is released. Local space: the final ring radius is 1. */
+/** Shockwave on a release, in the effect's colours. Local space: the final ring radius is 1. */
 export const SHOCK_FRAG = /* glsl */ `
 ${COMMON}
 uniform float uAge;      // 0..1 over its life
 uniform float uStrength; // charge at release
-const vec3 MID = vec3(0.22, 0.62, 1.00);
-const vec3 PALE = vec3(0.72, 0.93, 1.00);
+uniform vec3 uColA;      // ring body
+uniform vec3 uColB;      // speed lines
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
   float r = length(p);
@@ -198,7 +202,7 @@ void main() {
   float d = abs(r - ringR);
   float core = 1.0 - band(d, th * 0.55);
   float outer = 1.0 - band(d, th);
-  vec3 col = mix(MID, vec3(1.0), core);
+  vec3 col = mix(uColA, vec3(1.0), core);
   float alpha = outer;
 
   // Radial speed lines inside the ring.
@@ -208,7 +212,7 @@ void main() {
   float across = abs(fract(lane) - 0.5);
   float seg = step(ringR * (0.25 + 0.4 * h), r) * step(r, ringR * 0.97);
   float sl = seg * step(0.5, h) * (1.0 - smoothstep(0.08, 0.16, across)) * (1.0 - t);
-  col = mix(col, PALE, sl * (1.0 - alpha));
+  col = mix(col, uColB, sl * (1.0 - alpha));
   alpha = max(alpha, sl * 0.8);
 
   // The first instant: a white disc (the flash before the wave).
@@ -221,12 +225,14 @@ void main() {
 }
 `;
 
+/** Five flat fire colours, outline to core. uBlue = 1 swaps them for blue fire. */
 const FIRE_PALETTE = /* glsl */ `
-const vec3 F_OUT = vec3(0.32, 0.02, 0.05);
-const vec3 F_RED = vec3(0.90, 0.16, 0.07);
-const vec3 F_ORA = vec3(1.00, 0.47, 0.07);
-const vec3 F_YEL = vec3(1.00, 0.80, 0.20);
-const vec3 F_CORE = vec3(1.00, 0.97, 0.84);
+uniform float uBlue;
+#define F_OUT mix(vec3(0.32, 0.02, 0.05), vec3(0.03, 0.05, 0.30), uBlue)
+#define F_RED mix(vec3(0.90, 0.16, 0.07), vec3(0.07, 0.28, 0.92), uBlue)
+#define F_ORA mix(vec3(1.00, 0.47, 0.07), vec3(0.16, 0.60, 1.00), uBlue)
+#define F_YEL mix(vec3(1.00, 0.80, 0.20), vec3(0.55, 0.90, 1.00), uBlue)
+#define F_CORE mix(vec3(1.00, 0.97, 0.84), vec3(0.93, 1.00, 1.00), uBlue)
 /** Flat fire bands from a signed shape value s (> 0 inside), scaled by the shape's size. */
 vec4 fireBands(float s, float inner, float scale, float coreBias) {
   vec3 c = F_OUT;
@@ -241,16 +247,19 @@ vec4 fireBands(float s, float inner, float scale, float coreBias) {
 
 /**
  * A flame standing on the bottom edge of its quad. x: -1..1 across, y: 0..1 up.
- * uIntensity grows it from nothing to full height.
+ * uIntensity grows it from nothing to full height. uSwirl winds it into a
+ * vortex: the column corkscrews and bright ribbons spiral up around it.
  */
 export const FLAME_FRAG = /* glsl */ `
 ${COMMON}
 ${FIRE_PALETTE}
 uniform float uIntensity;
-uniform float uHot; // 1 = compact and hotter (a burning fist)
+uniform float uHot;   // 0..1: more white-hot core (a burning, charging fist)
+uniform float uSwirl; // 0..1
 void main() {
   if (uIntensity < 0.01) discard;
   vec2 q = vec2(vUv.x * 2.0 - 1.0, vUv.y);
+  float t = uTime * uMotion;
   float td = drawn(12.0);
   float h = (q.y - 0.05) / uIntensity;
   // Teardrop: a round bulb at the base, widest low down, tapering to a tip.
@@ -258,8 +267,10 @@ void main() {
   float n = fbm(vec2(q.x * 2.5 + uSeed, h * 2.2 - td * 3.2));
   float n2 = fbm(vec2(q.x * 5.5 - uSeed, h * 4.5 - td * 5.5));
   float n3 = fbm(vec2(q.x * 4.0 + uSeed * 2.0, h * 3.0 - td * 4.5));
-  // Sway grows with height, and the tip leans with it.
-  float x = q.x + (n - 0.5) * 0.7 * h;
+  // Sway grows with height, and the tip leans with it. A swirling flame
+  // corkscrews instead: the centre line winds round as it rises.
+  float x = q.x + (n - 0.5) * 0.7 * h * (1.0 - 0.5 * uSwirl);
+  x += sin(h * 8.0 - t * 7.0) * 0.13 * uSwirl * smoothstep(0.1, 0.6, h);
   float s = w - abs(x) + (n2 - 0.5) * 0.3 * h;
   // Scalloped sides: licks that run up the edges.
   float licks = vnoise(vec2(sign(x) * 3.0 + uSeed, h * 7.0 - td * 9.0));
@@ -272,9 +283,52 @@ void main() {
   s = max(s, tongue);
   // The inner shape sits low and wobbles on its own.
   float inner = s - h * 0.12 + (n3 - 0.5) * 0.18;
-  vec4 f = fireBands(s, inner, 1.0, 0.06 * uHot);
+  vec4 f = fireBands(s, inner, 1.0, 0.1 * uHot);
+  vec3 col = f.rgb;
+  // Spiral ribbons: the front strands of a helix wrapped round the column,
+  // rising. Near-white over the outer bands, red over the hot core, so they
+  // read on both.
+  if (uSwirl > 0.01) {
+    float phi = asin(clamp(x / max(w, 1e-3), -1.0, 1.0));
+    float strand = fract((phi + h * 14.0 - t * 9.0) / 6.2831853 * 2.0);
+    float rib = (1.0 - band(abs(strand - 0.5), 0.07 + 0.04 * h)) * band(s, 0.05) * smoothstep(0.08, 0.3, h) * uSwirl;
+    vec3 ribCol = mix(F_CORE, F_RED, band(inner, 0.19));
+    col = mix(col, ribCol, rib);
+  }
   float a = f.a;
-  gl_FragColor = vec4(f.rgb * a, a);
+  gl_FragColor = vec4(col * a, a);
+}
+`;
+
+/**
+ * Charging: speed lines spiralling in toward the centre, more of them as the
+ * charge builds. Local space -1..1. Colours by uniform, so every effect can use it.
+ */
+export const CHARGE_FRAG = /* glsl */ `
+${COMMON}
+uniform float uCharge;
+uniform vec3 uColA; // the line's head (outer end)
+uniform vec3 uColB; // its tail, nearest the centre
+void main() {
+  if (uCharge < 0.01) discard;
+  vec2 p = vUv * 2.0 - 1.0;
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float t = uTime * uMotion;
+  float lanes = 56.0;
+  // Lanes bend with radius, so the lines curl inward like water down a drain.
+  float lane = (ang / 6.2831853 + 0.5) * lanes + r * 6.0;
+  float h = hash(vec2(floor(lane), uSeed));
+  float s = fract(h * 7.0 + t * (1.3 + 1.4 * h));
+  float head = mix(1.0, 0.3, s);
+  float along = (r - head) / (0.38 * (1.0 - s) + 0.05);
+  float on = step(0.0, along) * step(along, 1.0);
+  float across = abs(fract(lane) - 0.5);
+  float thin = 1.0 - smoothstep(0.1, 0.18, across * (1.0 + along));
+  float k = on * thin * step(0.7 - 0.4 * uCharge, h);
+  vec3 col = mix(uColB, uColA, clamp(along, 0.0, 1.0));
+  float a = k * smoothstep(0.0, 0.15, uCharge) * 0.95;
+  gl_FragColor = vec4(col * a, a);
 }
 `;
 
@@ -353,5 +407,134 @@ void main() {
   alpha = max(alpha, spark);
 
   gl_FragColor = vec4(col * alpha, alpha);
+}
+`;
+
+/**
+ * Lightning: jagged polylines regenerated on every drawing (15 a second), so
+ * they crackle rather than flow. Shapes are signed distance fields (negative
+ * inside) coloured in flat bands: a dark-violet outline, blue, pale, and a
+ * white core.
+ */
+const LIGHTNING = /* glsl */ `
+#define L_DEEP vec3(0.22, 0.12, 0.62)
+#define L_BLUE vec3(0.25, 0.55, 1.00)
+#define L_PALE vec3(0.72, 0.92, 1.00)
+/**
+ * Vertex k of a bolt along +x from 0 to len: k = 0..segs, x jittered so
+ * segments vary in length, y up to amp either side. pin = 1 pins both ends
+ * (an arc between two points), 0 only the start (a bolt flying outward).
+ */
+vec2 boltPt(float k, float segs, float len, float amp, float seed, float pin) {
+  float jx = (k > 0.0 && k < segs) ? 0.35 * (hash(vec2(k, seed + 1.7)) - 0.5) : 0.0;
+  float u = (k + jx) / segs;
+  float env = mix(smoothstep(0.0, 0.15, u), sin(3.14159 * u), pin);
+  return vec2(u * len, (hash(vec2(k, seed)) - 0.5) * amp * 2.0 * env);
+}
+float segDist(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a, ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+/**
+ * Signed distance to a zigzag bolt: the true distance to its nearest
+ * segments, so steep zigs keep their width and the field is continuous past
+ * the ends (no smeared antialiasing). w is the half-width; it tapers toward a
+ * free end.
+ */
+float bolt(vec2 q, float len, float amp, float w, float seed, float segs, float pin) {
+  segs = floor(segs);
+  float u = clamp(q.x / len, 0.0, 1.0);
+  float k0 = floor(u * segs);
+  float d = 1e3;
+  for (int i = -2; i <= 2; i++) {
+    float k = k0 + float(i);
+    if (k < 0.0 || k >= segs) continue;
+    d = min(d, segDist(q, boltPt(k, segs, len, amp, seed, pin), boltPt(k + 1.0, segs, len, amp, seed, pin)));
+  }
+  float taper = mix(1.0 - 0.75 * u, 0.6 + 0.4 * sin(3.14159 * u), pin);
+  return d - w * taper;
+}
+/** Flat lightning colours from a signed distance; w is the shape's half-width, for the inner bands. */
+vec4 boltBands(float D, float w) {
+  vec3 c = L_DEEP;
+  c = mix(c, L_BLUE, 1.0 - band(D, -0.25 * w));
+  c = mix(c, L_PALE, 1.0 - band(D, -0.5 * w));
+  c = mix(c, vec3(1.0), 1.0 - band(D, -0.7 * w));
+  return vec4(c, 1.0 - band(D, 0.0));
+}
+`;
+
+/**
+ * An arc between two points: the quad's left edge is one end, the right edge
+ * the other. v: -1..1 across. uAspect = length / height, for the distance maths.
+ */
+export const BOLT_FRAG = /* glsl */ `
+${COMMON}
+${LIGHTNING}
+uniform float uIntensity;
+uniform float uAspect;
+uniform float uPin;    // 1: pinned at both ends (an arc); 0: free at the far end (a beam)
+uniform float uBranch; // 0..1: chance of a fork
+void main() {
+  if (uIntensity < 0.01) discard;
+  float td = drawn(15.0);
+  float seed = uSeed + td * 13.0;
+  // Flicker: weaker arcs skip drawings.
+  if (hash(vec2(td, uSeed)) > 0.3 + 0.7 * uIntensity) discard;
+  // Local space in units of the quad's half-height: x 0..2*aspect, y -1..1.
+  vec2 q = vec2(vUv.x * 2.0 * uAspect, vUv.y * 2.0 - 1.0);
+  float len = 2.0 * uAspect;
+  float w = 0.16 * (0.6 + 0.4 * uIntensity);
+  float segs = floor(4.0 + 3.0 * uAspect);
+  float D = bolt(q, len, 0.6, w, seed, segs, uPin);
+  // A fork leaves from a vertex part-way along and heads off at an angle.
+  if (hash(vec2(seed, 2.0)) < uBranch) {
+    float k = floor(segs * (0.2 + 0.4 * hash(vec2(seed, 3.0))));
+    vec2 o = boltPt(k, segs, len, 0.6, seed, uPin);
+    float dir = hash(vec2(seed, 4.0)) < 0.5 ? -1.0 : 1.0;
+    vec2 b = rot2(q - o, -dir * 0.6);
+    D = min(D, bolt(b, len * 0.35, 0.35, w * 0.6, seed + 9.0, 4.0, 0.0));
+  }
+  vec4 c = boltBands(D, w);
+  float a = c.a;
+  gl_FragColor = vec4(c.rgb * a, a);
+}
+`;
+
+/**
+ * A ball of lightning: a jagged white core with bolts crackling out of it.
+ * Local space -1..1. uCharge: how many bolts and how far they reach.
+ */
+export const SPARK_FRAG = /* glsl */ `
+${COMMON}
+${LIGHTNING}
+uniform float uIntensity;
+uniform float uCharge;
+uniform float uCore; // core radius, local units
+void main() {
+  if (uIntensity < 0.01) discard;
+  vec2 p = vUv * 2.0 - 1.0;
+  float td = drawn(15.0);
+  float seed = uSeed + td * 7.0;
+  float r = length(p);
+  vec2 dir = p / max(r, 1e-4);
+  // Core: a ball with a jagged, boiling edge.
+  float edge = uCore * (0.8 + 0.4 * vnoise(dir * 3.5 + vec2(td * 11.0, uSeed)));
+  float D = r - edge;
+  float w = 0.035;
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    // Fewer bolts at low charge; each drawing deals them out afresh.
+    if (hash(vec2(fi, seed)) > 0.25 + 0.75 * uCharge) continue;
+    float a = (fi + hash(vec2(fi + 7.0, seed))) * 6.2831853 / 10.0;
+    float len = mix(0.35, 0.95, hash(vec2(fi + 3.0, seed))) * (0.45 + 0.55 * uCharge);
+    vec2 q = rot2(p, -a) - vec2(uCore * 0.5, 0.0);
+    D = min(D, bolt(q, len, 0.13 * len, w, seed + fi * 3.1, 5.0, 0.0));
+  }
+  vec4 c = boltBands(D, w);
+  // The core is wider than a bolt: give it a white heart of its own.
+  c.rgb = mix(c.rgb, vec3(1.0), 1.0 - band(r, edge * 0.7));
+  float alpha = c.a * smoothstep(0.0, 0.2, uIntensity);
+  gl_FragColor = vec4(c.rgb * alpha, alpha);
 }
 `;

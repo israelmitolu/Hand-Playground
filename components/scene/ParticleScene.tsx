@@ -9,10 +9,9 @@ import { HandForces, worldUnit } from "@/lib/particles/handForces";
 import { QualityGovernor, TIERS, type Tier } from "@/lib/perf/quality";
 import { sceneStats } from "@/lib/particles/stats";
 import { useUI, type Effect } from "@/lib/store";
-import { FluidSim } from "./FluidSim";
 import { ParticleSim } from "./ParticleSim";
 import { LIGHT } from "./shaders";
-import { OrbField, ToonFireField } from "./VfxFields";
+import { LightningField, OrbField, ToonFireField } from "./VfxFields";
 
 const MAX_STEP_DT = 1 / 15;
 const MAX_FRAME_DT = 0.1;
@@ -76,39 +75,6 @@ function Field({ side }: { side: number }) {
   return sim.error ? null : <primitive object={sim.points} />;
 }
 
-/** Ink: a fluid simulation stirred by the hands. */
-function InkField({ fluidRes, dyeRes }: { fluidRes: number; dyeRes: number }) {
-  const gl = useThree((s) => s.gl);
-  const size = useThree((s) => s.size);
-  const [sim] = useState(() => new FluidSim(gl, size.width, size.height, { simRes: fluidRes, dyeRes }));
-  const [forces] = useState(() => new HandForces());
-
-  useEffect(() => {
-    sceneStats.particles = 0;
-    sceneStats.sim = `fluid ${sim.sim.w}×${sim.sim.h}, dye ${sim.dyeSize.w}×${sim.dyeSize.h}`;
-    sceneStats.dataType = "half";
-    if (sim.error) {
-      console.error(`[ink] ${sim.error}`);
-      const ui = useUI.getState();
-      ui.setNotice("This browser can’t run the ink effect, so fire is shown instead.");
-      ui.setEffect("fire");
-    }
-    return () => sim.dispose();
-  }, [sim]);
-
-  useFrame((state, delta) => {
-    if (sceneStats.paused) return;
-    const elapsed = Math.min(delta, MAX_FRAME_DT);
-    const { motion, opts } = frameInputs();
-    forces.update(readFrame(), elapsed, state.size, opts);
-    sceneStats.bursts = forces.bursts;
-    const U = worldUnit(state.size);
-    sim.step(elapsed, forces, { x: state.size.width / 2 / U, y: state.size.height / 2 / U }, motion);
-  });
-
-  return sim.error ? null : <primitive object={sim.mesh} />;
-}
-
 /** Orthographic camera in world units: one unit is half the shorter screen side. */
 function WorldCamera() {
   useFrame((state) => {
@@ -128,8 +94,10 @@ function EffectField({ effect, tier }: { effect: Effect; tier: Tier }) {
       return <OrbField />;
     case "fire":
       return <ToonFireField />;
-    case "ink":
-      return <InkField key={tier} fluidRes={q.fluidRes} dyeRes={q.dyeRes} />;
+    case "bluefire":
+      return <ToonFireField blue />;
+    case "lightning":
+      return <LightningField />;
     case "light":
       return <Field key={tier} side={q.side} />;
   }

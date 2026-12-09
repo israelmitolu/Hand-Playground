@@ -555,3 +555,95 @@ Thousands of soft additive points can't produce any of that, however well tuned.
 - **On the landing page the demo orb passes behind the headline.**
 - **Faint concentric bloom bands** are still visible around the orbs.
 - **Untested with a real hand,** as before.
+
+## Slice 3d: bolder orb, Blue fire and Lightning, fist charge, held flame
+
+Feedback on 3c:
+- the orb's swirl lines were too busy, and should be bolder;
+- Ink looked terrible: replace it with blue fire, or lightning;
+- the fire should swirl;
+- holding a fist should charge, and opening it should explode;
+- a palm turned sideways should hold the flame, as if carrying it.
+
+### What changed
+
+- **Orb streaks:** three broad comma-shaped streaks instead of seven thin lines plus a cross-current.
+  - Each streak is a pale stroke with a white centre, and tapers toward the poles.
+  - The sphere body is now saturated blue out to 80% of the radius, so the streaks have something to read against. A pale body hid them in the first attempt.
+  - The orbit rings are thinner, so the streaks dominate.
+- **Ink is deleted,** along with its fluid simulation (`FluidSim.ts`, `fluidShaders.ts`) and the per-tier grid sizes. The MIT credit for the port went with it.
+- **New effects:** Blue fire (key 3) and Lightning (key 4). Light is relabelled **Particles** (key 5), so it isn't confused with Lightning.
+- **Blue fire** is the Fire rig with its five palette colours swapped by a uniform (`uBlue`). It's one code path, so every change to Fire carries over.
+- **Lightning:**
+  - **Fingers:** arcs jump between neighbouring fingertips.
+  - **Open or sideways palm:** a ball of lightning sits in the palm (on top of it when sideways).
+  - **Pinch:** fires a forked bolt.
+  - **Fist:** charges a ball that grows more and longer bolts.
+  - **Release:** a burst of long bolts, plus a shockwave in lightning colours.
+  - **The look:** cel bands (white core, pale, blue, dark-violet outline), redrawn at 15 drawings a second so the bolts crackle rather than slide.
+- **Fist charge, then explode** (Fire, Blue fire, Lightning; `FistCharge` in `lib/vfx/handFx.ts`).
+  - A fist charges fully in 1 s. While it charges, the fist flame grows, its white core spreads, and it starts to corkscrew. Speed lines spiral in.
+  - Opening the hand (any non-fist pose) explodes if the charge is at least 25%. The explosion is a fireball that turns to smoke, or a lightning burst. A shockwave goes with either, plus the impact frame and shake.
+  - This replaces 3c's "fist, then open throws a fireball" rule.
+- **Swirling fire:** the flame shader gained `uSwirl`.
+  - The column corkscrews.
+  - Ribbons wind up it: the front strands of a rising helix, drawn by mapping screen x to an angle round the column with `asin(x / width)`. They're near-white over the outer bands and red over the core.
+  - The open-palm flame swirls at 0.6, the held flame at 1, and the fist flame by its charge.
+- **Held flame:**
+  - `HandForces` now reports how sideways each palm is (`side`, eased) and the top edge of the palm (`top`).
+  - When the palm is edge-on, the palm flame or lightning ball moves to rest on top of the hand, and the fingertip effects fade.
+- **`HandForces.seen`** (whether the hand is in this frame) was added because presence is eased. Without it, a fist that drops out of tracking would read as "the fist opened" for a few frames and explode by accident.
+- **Smaller jet:** 3.2 hand sizes, down from 4.5.
+- **Synthetic replay:** the left hand now turns edge-on (rolled 77°, fingers toward the middle) from 2.2 to 5.0 s. Still synthetic, still labelled as such.
+- **Harness:** a new `replay-charge` shot freezes the clip mid-fist, so the charge fills.
+
+### Decisions
+
+- **Sideways is measured two ways, and the more sideways reading wins** (`palmSideways`):
+  - **3D:** how much the palm's normal (knuckle line × palm axis, using MediaPipe's relative z) points at the camera.
+  - **2D:** the knuckle span on screen against the palm's length on screen. This is about 0.8 facing the camera and shrinks as the hand turns.
+  - z is the noisiest coordinate, so the 2D estimate covers for it. The 3D one covers the case the 2D one can't: palm up with the fingers pointing at the camera, where both 2D lengths shrink together.
+  - Fully sideways is reached at about 70° of roll; the effect starts at about 50°.
+- **A release needs the hand to be seen opening.** Losing a clenched hand drains the charge over 0.6 s instead.
+- **The held flame always rises upward** and sits on the topmost palm landmark, whichever way the palm faces. Fire rises, and the sign of the palm normal depends on handedness and mirroring, which is easy to get wrong.
+- **Blue fire is a palette, not a second effect.** Its only difference is colour.
+
+### Alternatives rejected
+
+- **Keeping Ink alongside the new effects.** It didn't fit the cel-shaded set and cost a fluid simulation's worth of code.
+- **Lightning as a per-column zigzag** (`|y − path(x)|`, slope-corrected). Where a zig is steep, every pixel in that column counts as "on the bolt", which drew hair-like fuzz. It's now the true distance to the nearest polyline segments (five checked per bolt).
+- **Detecting sideways from z alone.** That would make the feature depend on the least reliable coordinate.
+
+### Measured
+
+- **Intel UHD 630 (headless Chromium, ANGLE GL), high tier:**
+  - Orb, Fire, Blue fire and Lightning render at 59–60 fps (the vsync cap). This was measured in the `replay-play` and `replay-charge` shots at 390×844 and 1440×900.
+  - All 27 scenarios pass at both widths.
+- **Sideways detection on the synthetic clip:**
+  - the left hand reads ≥ 0.91 sideways for all of 3.0–4.5 s;
+  - both hands read 0.00 outside 2.0–5.8 s.
+  - This is in a test, but it only shows that the maths agrees with the synthetic hand model.
+- **Bundle:**
+  - Initial JS: 184.7 KiB gzip.
+  - Lazy scene chunk: 291.5 KiB gzip (+0.5 KiB; the deleted fluid simulation offsets the lightning shaders).
+  - `demo.json`: 92.6 KB gzip.
+- **Tests:** 48 pass (+5: 3 fist-charge and 4 sideways tests added, 2 fireball tests removed):
+  - fist charge timing, release and no release on tracking loss;
+  - sideways for facing, edge-on, part-way and flattened depth;
+  - the sideways span in the synthetic clip.
+
+### What failed or surprised me
+
+1. **The first bold orb streaks were invisible.** They were pale on a sphere that was pale inside 42% of its radius. Making the body saturated fixed it.
+2. **Lightning drew faint dotted straight lines across its quads.** The distance field returned 1e3 past a bolt's end, and `fwidth` across that jump smeared antialiasing into a line of half-alpha pixels. Measuring to the endpoint instead made the field continuous.
+3. **Then the bolts grew fuzz,** from the per-column distance on steep segments (see Alternatives).
+4. **The first spiral ribbons were invisible:** yellow over orange. Near-white over the outer bands and red over the core both read.
+
+### What looks off
+
+- **Still judged from stills.** The crackle, the spin, the charge build-up and the explosion's timing all need watching in motion.
+- **The held flame has only been seen on synthetic hands.** Real palms, especially cupped ones, may sit near the 50–70° thresholds and flicker between palm and held. The ease helps, but this is untested.
+- **The Lightning burst's bolts are thick at full size** (the width scales with the burst). It reads as heavy rather than sharp.
+- **The fire ribbons read as diagonal stripes in a still;** whether they read as a spiral depends on the motion.
+- **The charge lines reach well outside the hand** (about 2 hand sizes) and overlap whatever is beside it.
+- **Unchanged from 3c:** the demo passes behind the headline, the fist flame is a single teardrop, and nothing has been tried with a real hand.

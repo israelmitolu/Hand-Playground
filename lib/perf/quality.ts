@@ -12,15 +12,12 @@ export interface TierSettings {
   /** Device pixel ratio cap for the canvas. */
   dpr: number;
   bloom: boolean;
-  /** Ink: velocity grid and dye cells on the shorter screen side. */
-  fluidRes: number;
-  dyeRes: number;
 }
 
 export const TIERS: Record<Tier, TierSettings> = {
-  high: { side: 256, dpr: 2, bloom: true, fluidRes: 128, dyeRes: 512 },
-  medium: { side: 192, dpr: 1.5, bloom: true, fluidRes: 96, dyeRes: 384 },
-  low: { side: 128, dpr: 1, bloom: false, fluidRes: 64, dyeRes: 256 },
+  high: { side: 256, dpr: 2, bloom: true },
+  medium: { side: 192, dpr: 1.5, bloom: true },
+  low: { side: 128, dpr: 1, bloom: false },
 };
 
 export const QUALITY_TUNING = {

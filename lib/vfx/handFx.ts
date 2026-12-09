@@ -96,63 +96,63 @@ export class OrbController {
   }
 }
 
-export const FIRE_TUNING = {
-  /** An open palm within this long after a fist throws a fireball. */
-  fistToOpen: 1.0,
-  fireballLife: 1.4,
-  /** Launch speed, in hand sizes per second; it rises and slows. */
-  fireballSpeed: 2.5,
+export const CHARGE_TUNING = {
+  /** A fist held this long charges fully. */
+  chargeTime: 1.0,
+  /** Opening the fist releases only if it is at least this charged. */
+  releaseMin: 0.25,
+  /** If the hand leaves (or tracking drops) mid-charge, the charge drains over this long. */
+  decayTime: 0.6,
+  /** How long an explosion lasts. */
+  blastLife: 1.1,
 } as const;
 
-export interface Fireball {
+export interface Blast {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
   age: number;
+  /** Charge at release, 0..1. */
+  strength: number;
+  /** Hand size at release: the explosion scales with it. */
   size: number;
 }
 
-export class FireController {
-  readonly fireballs: Fireball[] = [];
-  launches = 0;
-  private clock = 0;
-  private readonly lastFist: number[] = Array(MAX_HANDS).fill(-Infinity);
+/**
+ * Hold a fist to charge; open it to explode. Used by Fire, Blue fire and
+ * Lightning. A release needs the hand to be seen opening: if tracking loses a
+ * clenched hand, the charge drains instead of going off.
+ */
+export class FistCharge {
+  readonly charge = new Float32Array(MAX_HANDS);
+  readonly blasts: Blast[] = [];
+  releases = 0;
+  private readonly wasFist: boolean[] = Array(MAX_HANDS).fill(false);
 
-  constructor(private readonly tuning: typeof FIRE_TUNING = FIRE_TUNING) {}
+  constructor(private readonly tuning: typeof CHARGE_TUNING = CHARGE_TUNING) {}
 
-  /** Call before HandForces.burst is cleared. Returns true on a frame where a fireball was thrown. */
+  /** Returns true on a frame where a charge was released. */
   update(f: HandForces, dt: number): boolean {
     const T = this.tuning;
-    this.clock += dt;
-    let launched = false;
+    let released = false;
     for (let h = 0; h < MAX_HANDS; h++) {
-      if (!present(f, h)) continue;
-      if (f.state[h * 4 + 2]! > 0.5) this.lastFist[h] = this.clock;
-      if (f.burst[h]! > 0 && this.clock - this.lastFist[h]! < T.fistToOpen) {
-        const size = f.size[h]!;
-        this.fireballs.push({
-          x: f.palm[h * 2]!,
-          y: f.palm[h * 2 + 1]!,
-          vx: 0,
-          vy: size * T.fireballSpeed,
-          age: 0,
-          size,
-        });
-        this.lastFist[h] = -Infinity;
-        this.launches++;
-        launched = true;
+      const seen = f.seen[h] === 1;
+      const isFist = seen && f.state[h * 4 + 2]! > 0.5;
+      let c = this.charge[h]!;
+      if (isFist) {
+        c += dt / T.chargeTime;
+      } else if (seen && this.wasFist[h] && c >= T.releaseMin) {
+        this.blasts.push({ x: f.palm[h * 2]!, y: f.palm[h * 2 + 1]!, age: 0, strength: Math.min(1, c), size: f.size[h]! });
+        this.releases++;
+        released = true;
+        c = 0;
+      } else {
+        c -= dt / T.decayTime;
       }
+      this.charge[h] = Math.min(1, Math.max(0, c));
+      this.wasFist[h] = isFist;
     }
-    for (const b of this.fireballs) {
-      b.age += dt;
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      const drag = Math.exp(-2.2 * dt);
-      b.vx *= drag;
-      b.vy *= drag;
-    }
-    while (this.fireballs.length && this.fireballs[0]!.age > T.fireballLife) this.fireballs.shift();
-    return launched;
+    for (const b of this.blasts) b.age += dt;
+    while (this.blasts.length && this.blasts[0]!.age > T.blastLife) this.blasts.shift();
+    return released;
   }
 }

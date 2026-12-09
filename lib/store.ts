@@ -5,9 +5,9 @@ import type { Tier } from "./perf/quality";
 export type SessionStatus = "idle" | "starting" | "running" | "error";
 /** What is feeding the pipeline. "synthetic" and "file" are both replays. */
 export type SourceLabel = "camera" | "synthetic" | "file" | null;
-/** What the particles draw. */
-export type Effect = "orb" | "fire" | "ink" | "light";
-export const EFFECTS: readonly Effect[] = ["orb", "fire", "ink", "light"];
+/** What the scene draws. "light" is the particle field (labelled Particles). */
+export type Effect = "orb" | "fire" | "bluefire" | "lightning" | "light";
+export const EFFECTS: readonly Effect[] = ["orb", "fire", "bluefire", "lightning", "light"];
 
 /** Low-frequency UI state only. Per-frame hand data lives in lib/hands/latest.ts. */
 interface UIState {
