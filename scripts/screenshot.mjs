@@ -1,5 +1,5 @@
 // Screenshots every scenario at 390px and 1440px against a production build.
-//   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect orb|fire|bluefire|lightning|light]
+//   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect rasengan|fire|bluefire|lightning|light]
 // Uses Chromium's fake camera (a synthetic test pattern, no hand in it).
 // WebGL runs on this machine's GPU through ANGLE's OpenGL backend; the GPU in
 // use is printed. --software forces SwiftShader (CPU rendering), which is far
@@ -180,7 +180,7 @@ const SCENARIOS = [
     },
   },
   {
-    // Orb: open palm charges, fist releases (Right hand, ~6.6 s). Fire, Blue fire, Lightning: the fist held
+    // Rasengan: open palm charges, fist releases (Right hand, ~6.6 s). Fire, Blue fire, Lightning: the fist held
     // from 6.4 s charges, and opening it at ~8.6 s explodes.
     name: "replay-release",
     url: "/?debug&replay&at=5000",

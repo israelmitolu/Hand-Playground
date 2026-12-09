@@ -413,13 +413,13 @@ void main() {
 /**
  * Lightning: jagged polylines regenerated on every drawing (15 a second), so
  * they crackle rather than flow. Shapes are signed distance fields (negative
- * inside) coloured in flat bands: a dark-violet outline, blue, pale, and a
- * white core.
+ * inside) coloured like real lightning, in flat bands: a violet outline,
+ * lavender, near-white, and a white core.
  */
 const LIGHTNING = /* glsl */ `
-#define L_DEEP vec3(0.22, 0.12, 0.62)
-#define L_BLUE vec3(0.25, 0.55, 1.00)
-#define L_PALE vec3(0.72, 0.92, 1.00)
+#define L_DEEP vec3(0.34, 0.16, 0.66)
+#define L_BLUE vec3(0.66, 0.56, 1.00)
+#define L_PALE vec3(0.90, 0.88, 1.00)
 /**
  * Vertex k of a bolt along +x from 0 to len: k = 0..segs, x jittered so
  * segments vary in length, y up to amp either side. pin = 1 pins both ends

@@ -10,7 +10,7 @@ const SOURCE_TEXT: Record<Exclude<SourceLabel, null>, string> = {
 };
 
 const EFFECT_TEXT: Record<Effect, string> = {
-  orb: "Orb",
+  rasengan: "Rasengan",
   fire: "Fire",
   bluefire: "Blue fire",
   lightning: "Lightning",

@@ -32,7 +32,7 @@ const PALETTES = {
   orb: { ringA: rgb(0.22, 0.62, 1.0), ringB: rgb(0.72, 0.93, 1.0), lineA: rgb(0.22, 0.62, 1.0), lineB: rgb(0.72, 0.93, 1.0) },
   fire: { ringA: rgb(1.0, 0.47, 0.07), ringB: rgb(1.0, 0.8, 0.2), lineA: rgb(0.9, 0.16, 0.07), lineB: rgb(1.0, 0.8, 0.2) },
   blue: { ringA: rgb(0.16, 0.6, 1.0), ringB: rgb(0.55, 0.9, 1.0), lineA: rgb(0.07, 0.28, 0.92), lineB: rgb(0.55, 0.9, 1.0) },
-  lightning: { ringA: rgb(0.25, 0.55, 1.0), ringB: rgb(0.72, 0.92, 1.0), lineA: rgb(0.25, 0.55, 1.0), lineB: rgb(1, 1, 1) },
+  lightning: { ringA: rgb(0.66, 0.56, 1.0), ringB: rgb(0.9, 0.88, 1.0), lineA: rgb(0.66, 0.56, 1.0), lineB: rgb(1, 1, 1) },
 };
 type Palette = (typeof PALETTES)[keyof typeof PALETTES];
 
@@ -202,10 +202,10 @@ function handState(f: HandForces, charge: FistCharge, h: number) {
 const MAX_BLASTS = 3;
 
 /**
- * Per hand: 5 fingertip flames, palm flame, held flame, fist flame, jet,
- * charge lines. Then per explosion: a fireball and a shockwave.
+ * Per hand: palm flame, held flame, fist flame, jet, charge lines. Then per
+ * explosion: a fireball and a shockwave.
  */
-const FIRE_PER_HAND = 10;
+const FIRE_PER_HAND = 5;
 
 class FireRig extends Rig {
   private readonly charge = new FistCharge();
@@ -214,7 +214,6 @@ class FireRig extends Rig {
     const flame = (order: number, swirl = 0) => quad(FLAME_FRAG, { uIntensity: 0, uHot: 0, uSwirl: swirl }, order, "bottom");
     super([
       ...Array.from({ length: MAX_HANDS }, () => [
-        ...Array.from({ length: 5 }, () => flame(2)),
         flame(1, 0.6),
         flame(2, 1),
         flame(3),
@@ -248,41 +247,31 @@ class FireRig extends Rig {
       const st = handState(forces, charge, h);
       const { present, pinch, fist, open, S } = st;
 
-      // Fingertips: small flames, gone while pinching (the jet takes over), in a
-      // fist, or holding a flame sideways. Smaller with an open palm, where the
-      // palm flame is the main shape.
-      const tipI = present * (1 - pinch) * (1 - fist) * (0.6 - 0.15 * open) * (1 - 0.6 * st.side);
-      for (let f = 0; f < 5; f++) {
-        const m = meshes[o + f]!;
-        m.position.set(forces.tips[(h * 5 + f) * 2]!, forces.tips[(h * 5 + f) * 2 + 1]! - S * 0.08, 0);
-        m.scale.set(S * 0.55, S * 1.1, 1);
-        set(m, tipI);
-      }
       // Open palm, facing the camera: a big swirling flame in the palm.
-      const palm = meshes[o + 5]!;
+      const palm = meshes[o + 0]!;
       palm.position.set(st.px, st.py - S * 0.35, 0);
       palm.scale.set(S * 1.7, S * 3.0, 1);
       set(palm, present * open * (1 - st.side));
       // Palm turned sideways: the flame rests on top of the hand, as if held.
-      const held = meshes[o + 6]!;
+      const held = meshes[o + 1]!;
       held.position.set(st.tx, st.ty - S * 0.15, 0);
       held.scale.set(S * 1.9, S * 2.4, 1);
       set(held, st.held);
       // Fist: burns, and grows hotter and starts to spin as it charges.
-      const fistM = meshes[o + 7]!;
+      const fistM = meshes[o + 2]!;
       fistM.position.set(st.px, st.py - S * 0.6, 0);
       fistM.scale.set(S * (2.0 + 0.9 * st.charge), S * (2.4 + 1.4 * st.charge), 1);
       const fu = set(fistM, present * fist);
       fu.uHot!.value = st.charge;
       fu.uSwirl!.value = st.charge;
       // Pinch: a jet from the pinch point, away from the palm.
-      const jet = meshes[o + 8]!;
+      const jet = meshes[o + 3]!;
       jet.position.set(st.qx, st.qy, 0);
       jet.rotation.z = Math.atan2(st.qy - st.py, st.qx - st.px);
       jet.scale.set(S * 3.2, S * 1.6, 1);
       set(jet, present * pinch);
       // Charging: lines spiral into the fist.
-      const lines = meshes[o + 9]!;
+      const lines = meshes[o + 4]!;
       lines.position.set(st.px, st.py, 0);
       lines.scale.setScalar(S * 3.6);
       const k = st.charge * fist;
@@ -426,7 +415,7 @@ function useRig<T extends Rig>(make: () => T) {
   return rig;
 }
 
-/** Orb: open palm charges a spinning energy sphere; a fist releases it as a shockwave. */
+/** Rasengan: open palm charges a spinning energy sphere; a fist releases it as a shockwave. */
 export function OrbField() {
   const rig = useRig(() => new OrbRig());
   useEffect(() => void (sceneStats.sim = "cel-shaded orb"), []);
@@ -434,8 +423,7 @@ export function OrbField() {
 }
 
 /**
- * Fire (or blue fire): fingertips burn, an open palm holds a swirling flame,
- * a sideways palm holds one on top, a pinch is a flamethrower, and a fist
+ * Fire (or blue fire): an open palm holds a swirling flame, a sideways palm holds one on top, a pinch is a flamethrower, and a fist
  * charges until it opens and explodes.
  */
 export function ToonFireField({ blue = false }: { blue?: boolean }) {

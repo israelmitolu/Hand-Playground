@@ -10,7 +10,7 @@ pnpm install        # also copies the MediaPipe WASM into public/mediapipe
 pnpm dev            # http://localhost:3000
 ```
 
-Effects: Orb, Fire, Blue fire, Lightning and Particles (keys 1–5). The first
+Effects: Rasengan, Fire, Blue fire, Lightning and Particles (keys 1–5). The first
 four are cel-shaded shader effects in an anime style; Particles is a GPU
 particle field. In Fire, Blue fire and Lightning, hold a fist to charge and
 open it to explode, and turn your palm sideways to hold the flame (or ball of
@@ -20,7 +20,7 @@ motion drops the impact flash and shake and calms everything else.
 
 URL flags: `?debug` shows the perf and gesture readout. `?replay` plays the
 synthetic demo without a camera. `&at=3200` starts the demo 3.2 s in.
-`&effect=orb|fire|bluefire|lightning|light` picks an effect, `&tier=low|medium|high` fixes the quality tier,
+`&effect=rasengan|fire|bluefire|lightning|light` picks an effect, `&tier=low|medium|high` fixes the quality tier,
 `&mirror=0` starts unmirrored.
 
 ## Checks

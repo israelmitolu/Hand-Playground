@@ -90,7 +90,7 @@ function WorldCamera() {
 function EffectField({ effect, tier }: { effect: Effect; tier: Tier }) {
   const q = TIERS[tier];
   switch (effect) {
-    case "orb":
+    case "rasengan":
       return <OrbField />;
     case "fire":
       return <ToonFireField />;

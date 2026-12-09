@@ -4,7 +4,7 @@ export const sceneStats = {
   /** What the current effect simulates, for the readout, e.g. "65,536 particles" or "cel-shaded fire". */
   sim: "none",
   bursts: 0,
-  /** Orb releases or fireballs thrown (cel-shaded effects). */
+  /** Rasengan releases or fireballs thrown (cel-shaded effects). */
   releases: 0,
   /** Automatic quality tier changes this session. */
   tierChanges: 0,

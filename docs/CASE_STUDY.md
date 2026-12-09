@@ -647,3 +647,30 @@ Feedback on 3c:
 - **The fire ribbons read as diagonal stripes in a still;** whether they read as a spiral depends on the motion.
 - **The charge lines reach well outside the hand** (about 2 hand sizes) and overlap whatever is beside it.
 - **Unchanged from 3c:** the demo passes behind the headline, the fist flame is a single teardrop, and nothing has been tried with a real hand.
+
+## Slice 3e: Rasengan name, white lightning, no fingertip flames
+
+Feedback after 3d: "looks good", with three changes. Lightning should be normal lightning colour. Fire doesn't need flames on the fingertips. Orb should be called Rasengan.
+
+### Decisions
+
+- **Lightning is white with a violet edge** instead of sky blue: a violet outline, lavender, near-white and a white core. Photographed lightning reads white with a violet cast. The blue palette read as a specific anime technique rather than plain lightning. The ring and charge-line colours follow.
+- **Fire and Blue fire lost their 5 fingertip flames** (10 quads per hand down to 5). The palm, held, fist, jet and charge pieces are unchanged. A relaxed hand that isn't open, sideways, pinching or clenched now shows nothing, which keeps the screen quieter.
+- **Orb is now Rasengan,** in the switcher, the intro guide, the README and the URL flag (`?effect=rasengan`). This reverses the earlier "generic names" choice at the user's request. The internal shader and controller names (`ORB_FRAG`, `OrbController`) stay, because they describe the geometry. Old `?effect=orb` links fall back to the default effect; nothing was deployed, so no alias was added.
+
+### Alternatives rejected
+
+- **Yellow lightning** (the cartoon icon colour): plausible, but less like real lightning. It is a three-line change in `LIGHTNING` if wanted.
+- **Keeping tip flames but smaller:** the user asked for none.
+
+### Numbers (measured)
+
+- **Frame rate:** 54–60 fps across `replay-follow`, `replay-pinch`, `replay-charge`, `replay-burst` and `replay-mixed` for Fire, Lightning and Rasengan at 390×844 and 1440×900 on the Intel UHD 630. The one 54 was Fire's `replay-burst` at 390, mid-explosion; the rest were 58–60. All 30 shots pass.
+- **Scene chunk:** 290.5 KiB with `gzip -9`, against 290.6 KiB for 3d measured the same way. (The 291.5 KiB in 3d used a different gzip setting; compare like with like.)
+- **Tests:** 48 pass; lint and tsc are clean.
+
+### What looks off
+
+- **"Normal lightning colour" is my reading.** If yellow was meant, it is a quick swap.
+- **The Lightning burst is still heavy at full size.** The recolour didn't change its thickness.
+- **A relaxed hand in Fire now shows no fire at all.** That may feel empty between gestures.
