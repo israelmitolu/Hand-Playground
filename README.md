@@ -10,7 +10,8 @@ pnpm install        # also copies the MediaPipe WASM into public/mediapipe
 pnpm dev            # http://localhost:3000
 ```
 
-Effects: Light, Fire and Ink (keys 1, 2, 3). S toggles the hand skeleton, M the
+Effects: Orb, Fire, Ink and Light (keys 1–4). Orb and Fire are cel-shaded
+shader effects in an anime style; Ink is a fluid simulation; Light is particles. S toggles the hand skeleton, M the
 mirrored view. Quality (particle count, resolution, bloom) adapts to measured
 frame time; reduced motion turns bursts off and calms everything else.
 

@@ -178,6 +178,16 @@ const SCENARIOS = [
     },
   },
   {
+    // Orb: open palm charges, fist releases (Right hand, ~6.6 s). Fire: fist then open throws a fireball (~8.8 s).
+    name: "replay-release",
+    url: "/?debug&replay&at=5000",
+    steps: async (page) => {
+      await page.waitForFunction(() => window.__handPlayground?.stats().releases > 0, null, { timeout: 20000, polling: 30 });
+      await page.waitForTimeout(220);
+      await page.evaluate(() => window.__handPlayground.pause());
+    },
+  },
+  {
     // Not held: the clip plays for a few seconds, so motion-driven effects (ink) have something to show.
     name: "replay-play",
     url: "/?debug&replay&at=1000",

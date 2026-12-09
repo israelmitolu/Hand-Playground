@@ -38,6 +38,7 @@ export function PerfHud() {
       particles: sceneStats.particles,
       simType: sceneStats.dataType,
       bursts: sceneStats.bursts,
+      releases: sceneStats.releases,
       hands: readFrame().hands.map((h) => ({
         hand: h.handedness,
         gesture: h.gesture,
@@ -66,7 +67,7 @@ export function PerfHud() {
         ["Quality", `${s.tier}, ${s.tierChanges} change${s.tierChanges === 1 ? "" : "s"}`],
         ["Simulation", `${s.sim} (${s.simType})`],
         ["Motion", s.motion],
-        ["Bursts", String(s.bursts)],
+        ["Bursts / releases", `${s.bursts} / ${s.releases}`],
         ...s.hands.map(
           (h): [string, string] => [
             `${h.hand} hand`,

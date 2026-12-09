@@ -48,6 +48,10 @@ export class HandForces {
   readonly burst = new Float32Array(MAX_HANDS);
   /** Per hand: 1 if the subject's left hand, else 0 (for colour). */
   readonly isLeft = new Float32Array(MAX_HANDS);
+  /** Per hand: open-palm strength 0..1, eased like pinch and fist. */
+  readonly open = new Float32Array(MAX_HANDS);
+  /** Per hand: wrist to middle-finger knuckle, in world units (how big the hand looks). */
+  readonly size = new Float32Array(MAX_HANDS).fill(0.3);
 
   private readonly lastOpenSince: number[] = Array(MAX_HANDS).fill(Number.NaN);
   private readonly sinceBurst: number[] = Array(MAX_HANDS).fill(Infinity);
@@ -108,6 +112,12 @@ export class HandForces {
           this.palm[s * 2 + 1] = y;
         }
         this.isLeft[s] = hand.handedness === "Left" ? 1 : 0;
+        const mm = hand.landmarks[LM.MIDDLE_MCP];
+        if (w && mm) {
+          const [ax, ay] = toWorld(w.x, w.y);
+          const [bx, by] = toWorld(mm.x, mm.y);
+          this.size[s] = Math.hypot(bx - ax, by - ay);
+        }
 
         // Rising edge of open palm: a new gestureSince we have not burst for yet.
         if (hand.gesture === "open" && hand.gestureSince !== this.lastOpenSince[s]) {
@@ -123,6 +133,8 @@ export class HandForces {
       const k = ease(T.gestureEase);
       const pinch = hand?.gesture === "pinch" ? 1 : 0;
       const fist = hand?.gesture === "fist" ? 1 : 0;
+      const open = hand?.gesture === "open" ? 1 : 0;
+      this.open[s] = this.open[s]! + (open - this.open[s]!) * k;
       this.state[o + 1] = this.state[o + 1]! + (pinch - this.state[o + 1]!) * k;
       this.state[o + 2] = this.state[o + 2]! + (fist - this.state[o + 2]!) * k;
       this.state[o + 3] = 1 - T.burstSlack * Math.exp(-this.sinceBurst[s]! / T.burstRecover);

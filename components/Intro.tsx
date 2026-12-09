@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import type { CameraErrorKind } from "@/lib/hands/camera";
-import { useUI } from "@/lib/store";
+import { useUI, type Effect } from "@/lib/store";
 
 interface ErrorCopy {
   title: string;
@@ -49,12 +49,32 @@ const ERRORS: Record<CameraErrorKind, ErrorCopy> = {
   },
 };
 
-const GESTURES: Array<[string, string]> = [
-  ["Move", "The light follows your fingertips."],
-  ["Pinch", "Focus it to a point."],
-  ["Fist", "Gather it in."],
-  ["Open your hand", "Let it go."],
-];
+/** What each gesture does, per effect. The third value replaces the line under reduced motion. */
+const GUIDES: Record<Effect, Array<[string, string, string?]>> = {
+  orb: [
+    ["Open your hand", "Charge an orb in your palm."],
+    ["Pinch", "Squeeze it to your fingertips."],
+    ["Make a fist", "Release it.", "Release it (no flash or shake with reduced motion)."],
+  ],
+  fire: [
+    ["Open your hand", "Hold a flame."],
+    ["Pinch", "Shoot fire from your fingertips."],
+    ["Make a fist", "Set it alight."],
+    ["Fist, then open", "Throw a fireball.", "Throw a fireball (off with reduced motion)."],
+  ],
+  ink: [
+    ["Move", "Stir the ink."],
+    ["Pinch", "Spin a whirlpool."],
+    ["Fist", "Pull the ink in."],
+    ["Open your hand", "Blow it away.", "Blow it away, gently."],
+  ],
+  light: [
+    ["Move", "The light follows your fingertips."],
+    ["Pinch", "Focus it to a point."],
+    ["Fist", "Gather it in."],
+    ["Open your hand", "Let it go.", "Let it go, gently. (Bursts are off with reduced motion.)"],
+  ],
+};
 
 interface Props {
   onStartCamera: () => void;
@@ -68,6 +88,7 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
   const errorKind = useUI((s) => s.errorKind);
   const reducedMotion = useUI((s) => s.reducedMotion);
   const backdrop = useUI((s) => s.backdrop);
+  const effect = useUI((s) => s.effect);
   useKnownPermission();
 
   if (status === "starting" && source === "camera") {
@@ -113,13 +134,13 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
   const starting = status === "starting" && !backdrop;
   return (
     <section className="intro" aria-labelledby="intro-title">
-      <h1 id="intro-title">Move light with your hands.</h1>
+      <h1 id="intro-title">Conjure with your hands.</h1>
       <p>Hold a hand up to your camera. Tracking runs in this tab, and no video is uploaded or saved.</p>
       <dl className="gestures" aria-label="Gestures">
-        {GESTURES.map(([name, what], i) => (
+        {GUIDES[effect].map(([name, what, calm]) => (
           <div key={name}>
             <dt>{name}</dt>
-            <dd>{i === 3 && reducedMotion ? "Let it go, gently. (Bursts are off with reduced motion.)" : what}</dd>
+            <dd>{reducedMotion && calm ? calm : what}</dd>
           </div>
         ))}
       </dl>

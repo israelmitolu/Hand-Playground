@@ -1,0 +1,357 @@
+/**
+ * Cel-shaded effect shaders, drawn on quads placed at the hands. The look is
+ * anime effects animation, not simulation: a few flat colour bands with hard,
+ * antialiased edges; shapes that read at a glance; noise that "boils" in
+ * stepped time (12 drawings a second) like hand-drawn effects; speed lines.
+ * All output is premultiplied alpha for normal blending over the video.
+ */
+
+export const VFX_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const COMMON = /* glsl */ `
+varying vec2 vUv;
+uniform float uTime;
+uniform float uSeed;
+uniform float uMotion;
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 4; i++) {
+    s += a * vnoise(p);
+    p = p * 2.03 + vec2(1.7, 9.2);
+    a *= 0.5;
+  }
+  return s;
+}
+/** 0 below edge, 1 above, with a one-pixel antialiased step. */
+float band(float v, float edge) {
+  float w = fwidth(v) * 0.75 + 1e-4;
+  return smoothstep(edge - w, edge + w, v);
+}
+/** Time in drawings: effects animation is drawn on twos (12 a second), so shapes boil instead of sliding. */
+float drawn(float fps) {
+  return floor(uTime * fps * max(uMotion, 0.25)) / fps;
+}
+vec2 rot2(vec2 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+}
+`;
+
+/**
+ * Energy orb. Local space: the orb has radius 1; the quad spans ±EXTENT.
+ * A banded sphere (white core → pale → cyan → deep-blue rim) covered in white
+ * swirl lines rotating about three tilted axes; two orbit rings; wind blades
+ * spiralling just outside; while charging, speed lines converge on it.
+ */
+export const ORB_EXTENT = 2.6;
+export const ORB_FRAG = /* glsl */ `
+${COMMON}
+uniform float uCharge;
+const float EXTENT = ${ORB_EXTENT.toFixed(2)};
+const vec3 DEEP = vec3(0.05, 0.26, 0.80);
+const vec3 MID = vec3(0.22, 0.62, 1.00);
+const vec3 PALE = vec3(0.72, 0.93, 1.00);
+const vec3 WHITE = vec3(1.0);
+
+vec3 rot3(vec3 v, vec3 a, float t) {
+  a = normalize(a);
+  return v * cos(t) + cross(a, v) * sin(t) + a * dot(a, v) * (1.0 - cos(t));
+}
+
+/** Thin twisted stripes around an axis, spinning. 1 on a line, 0 off it. */
+float swirl(vec3 n, vec3 axis, float speed, float count, float twist, float width) {
+  axis = normalize(axis);
+  vec3 u = normalize(cross(axis, vec3(0.31, 0.95, 0.07)));
+  vec3 v = cross(axis, u);
+  float lon = atan(dot(n, v), dot(n, u)) - uTime * speed * uMotion;
+  float lat = dot(n, axis);
+  float s = fract(lon / 6.2831853 * count + lat * twist);
+  float d = abs(s - 0.5);
+  return 1.0 - smoothstep(width - 0.03, width + 0.01, d);
+}
+
+void main() {
+  float t = uTime * uMotion;
+  vec2 p = (vUv * 2.0 - 1.0) * EXTENT;
+  // Boil: the silhouette jitters a little on every drawing.
+  float td = drawn(12.0);
+  p *= 1.0 + 0.025 * (vnoise(vec2(td * 7.0, uSeed)) - 0.5);
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+
+  vec3 col = vec3(0.0);
+  float alpha = 0.0;
+
+  // --- Charging: speed lines converge on the orb.
+  {
+    float lanes = 44.0;
+    float lane = (ang / 6.2831853 + 0.5) * lanes;
+    float id = floor(lane);
+    float h = hash(vec2(id, uSeed));
+    float s = fract(h * 7.0 + t * (1.4 + 1.2 * h));
+    float head = mix(2.5, 1.15, s);
+    float along = (r - head) / (0.55 * (1.0 - s) + 0.05);
+    float on = step(0.0, along) * step(along, 1.0);
+    float across = abs(fract(lane) - 0.5);
+    float thin = 1.0 - smoothstep(0.06, 0.12, across * (1.0 + along));
+    float k = on * thin * step(0.55, h) * (1.0 - smoothstep(0.75, 0.98, uCharge)) * smoothstep(0.0, 0.1, uCharge);
+    col = mix(col, PALE, k);
+    alpha = max(alpha, k * 0.9);
+  }
+
+  // --- Wind blades: crescent arcs spiralling just outside the sphere.
+  {
+    float s = fract(ang / 6.2831853 * 4.0 + r * 1.6 - t * 2.4);
+    float shell = 1.0 + 0.5 * uCharge;
+    float inR = band(r, 0.98) * (1.0 - band(r, shell));
+    float blade = (1.0 - band(s, 0.16)) * inR;
+    float bright = 1.0 - band(s, 0.06);
+    vec3 c = mix(MID, PALE, bright);
+    col = mix(col, c, blade);
+    alpha = max(alpha, blade * mix(0.55, 0.85, bright));
+  }
+
+  // --- Orbit rings (behind the sphere first, front after it).
+  float ringFront = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    vec2 q = rot2(p, t * (1.6 + 0.9 * fi) + fi * 2.1);
+    float c = 0.22 + 0.18 * fi;
+    q.y /= c;
+    float d = abs(length(q) - (1.22 + 0.14 * fi)) * c;
+    float line = 1.0 - smoothstep(0.022, 0.04, d);
+    float front = step(0.0, q.y);
+    // The back half hides behind the sphere.
+    float vis = line * max(front, step(1.0, r));
+    ringFront = max(ringFront, vis * front);
+    col = mix(col, WHITE, vis * (1.0 - front));
+    alpha = max(alpha, vis * (1.0 - front));
+  }
+
+  // --- The sphere.
+  if (r < 1.05) {
+    float wob = 0.035 * sin(ang * 5.0 + td * 9.0);
+    float rr = r + wob;
+    float inside = 1.0 - band(rr, 1.0);
+    vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r * r)));
+    // Mostly saturated blue, so the white swirl lines read; a small hot core.
+    vec3 c = DEEP;
+    c = mix(c, MID, 1.0 - band(rr, 0.86));
+    c = mix(c, PALE, 1.0 - band(rr, 0.42));
+    // One dominant vortex (many thin lines, all turning the same way) and a
+    // fainter cross-current: reads as one spinning mass, not a tangle.
+    float lines = max(swirl(n, vec3(0.25, 1.0, 0.3), 10.0, 7.0, 3.0, 0.05),
+                      0.6 * swirl(n, vec3(1.0, -0.2, 0.4), -6.0, 4.0, -2.0, 0.035));
+    // Lines fade toward the limb, where the sphere turns away.
+    lines *= smoothstep(0.02, 0.3, n.z);
+    c = mix(c, WHITE, lines);
+    c = mix(c, WHITE, 1.0 - band(rr, 0.2 + 0.05 * sin(t * 13.0)));
+    col = mix(col, c, inside);
+    alpha = max(alpha, inside);
+  }
+
+  col = mix(col, vec3(1.0), ringFront);
+  alpha = max(alpha, ringFront);
+
+  // A small orb is a spark; it gets its full design as it charges.
+  alpha *= smoothstep(0.0, 0.15, uCharge);
+  gl_FragColor = vec4(col * alpha, alpha);
+}
+`;
+
+/** Shockwave when the orb is released. Local space: the final ring radius is 1. */
+export const SHOCK_FRAG = /* glsl */ `
+${COMMON}
+uniform float uAge;      // 0..1 over its life
+uniform float uStrength; // charge at release
+const vec3 MID = vec3(0.22, 0.62, 1.00);
+const vec3 PALE = vec3(0.72, 0.93, 1.00);
+void main() {
+  vec2 p = vUv * 2.0 - 1.0;
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float t = uAge;
+  float e = 1.0 - pow(1.0 - t, 3.0);
+  float ringR = 0.12 + 0.88 * e;
+  // Noise on the direction, not the angle: atan's seam would show as a notch.
+  vec2 dir = p / max(r, 1e-4);
+  float jag = 0.7 + 0.6 * vnoise(dir * 3.0 + vec2(uSeed, drawn(12.0) * 9.0));
+  float th = (0.07 * (1.0 - t) + 0.008) * jag;
+  float d = abs(r - ringR);
+  float core = 1.0 - band(d, th * 0.55);
+  float outer = 1.0 - band(d, th);
+  vec3 col = mix(MID, vec3(1.0), core);
+  float alpha = outer;
+
+  // Radial speed lines inside the ring.
+  float lanes = 64.0;
+  float lane = (ang / 6.2831853 + 0.5) * lanes;
+  float h = hash(vec2(floor(lane), uSeed + 3.0));
+  float across = abs(fract(lane) - 0.5);
+  float seg = step(ringR * (0.25 + 0.4 * h), r) * step(r, ringR * 0.97);
+  float sl = seg * step(0.5, h) * (1.0 - smoothstep(0.08, 0.16, across)) * (1.0 - t);
+  col = mix(col, PALE, sl * (1.0 - alpha));
+  alpha = max(alpha, sl * 0.8);
+
+  // The first instant: a white disc (the flash before the wave).
+  float flash = (1.0 - band(r, ringR)) * (1.0 - smoothstep(0.0, 0.18, t));
+  col = mix(col, vec3(1.0), flash);
+  alpha = max(alpha, flash);
+
+  alpha *= (1.0 - smoothstep(0.65, 1.0, t)) * mix(0.6, 1.0, uStrength);
+  gl_FragColor = vec4(col * alpha, alpha);
+}
+`;
+
+const FIRE_PALETTE = /* glsl */ `
+const vec3 F_OUT = vec3(0.32, 0.02, 0.05);
+const vec3 F_RED = vec3(0.90, 0.16, 0.07);
+const vec3 F_ORA = vec3(1.00, 0.47, 0.07);
+const vec3 F_YEL = vec3(1.00, 0.80, 0.20);
+const vec3 F_CORE = vec3(1.00, 0.97, 0.84);
+/** Flat fire bands from a signed shape value s (> 0 inside), scaled by the shape's size. */
+vec4 fireBands(float s, float inner, float scale, float coreBias) {
+  vec3 c = F_OUT;
+  c = mix(c, F_RED, band(s, 0.03 * scale));
+  c = mix(c, F_ORA, band(s, 0.1 * scale));
+  // Inner bands follow their own shape, so they read as licks inside the flame, not rings.
+  c = mix(c, F_YEL, band(inner, 0.19 * scale));
+  c = mix(c, F_CORE, band(inner, (0.3 - coreBias) * scale));
+  return vec4(c, band(s, 0.0));
+}
+`;
+
+/**
+ * A flame standing on the bottom edge of its quad. x: -1..1 across, y: 0..1 up.
+ * uIntensity grows it from nothing to full height.
+ */
+export const FLAME_FRAG = /* glsl */ `
+${COMMON}
+${FIRE_PALETTE}
+uniform float uIntensity;
+uniform float uHot; // 1 = compact and hotter (a burning fist)
+void main() {
+  if (uIntensity < 0.01) discard;
+  vec2 q = vec2(vUv.x * 2.0 - 1.0, vUv.y);
+  float td = drawn(12.0);
+  float h = (q.y - 0.05) / uIntensity;
+  // Teardrop: a round bulb at the base, widest low down, tapering to a tip.
+  float w = 0.6 * pow(clamp(1.0 - h, 0.0, 1.0), 0.8) * sqrt(clamp(h * 4.0, 0.0, 1.0));
+  float n = fbm(vec2(q.x * 2.5 + uSeed, h * 2.2 - td * 3.2));
+  float n2 = fbm(vec2(q.x * 5.5 - uSeed, h * 4.5 - td * 5.5));
+  float n3 = fbm(vec2(q.x * 4.0 + uSeed * 2.0, h * 3.0 - td * 4.5));
+  // Sway grows with height, and the tip leans with it.
+  float x = q.x + (n - 0.5) * 0.7 * h;
+  float s = w - abs(x) + (n2 - 0.5) * 0.3 * h;
+  // Scalloped sides: licks that run up the edges.
+  float licks = vnoise(vec2(sign(x) * 3.0 + uSeed, h * 7.0 - td * 9.0));
+  s -= licks * 0.14 * smoothstep(0.15, 0.6, h);
+  // The tip splits into two or three licks.
+  s -= smoothstep(0.35, 1.0, h) * (0.5 + 0.5 * sin(x * 14.0 + n * 6.0)) * 0.12;
+  s -= smoothstep(0.5, 1.0, h) * n2 * 0.25;
+  // Detached tongues breaking off above.
+  float tongue = (n2 - 0.6) * 0.9 - abs(x) * 0.3 - max(0.0, 0.6 - h) - max(0.0, h - 1.3) * 2.0;
+  s = max(s, tongue);
+  // The inner shape sits low and wobbles on its own.
+  float inner = s - h * 0.12 + (n3 - 0.5) * 0.18;
+  vec4 f = fireBands(s, inner, 1.0, 0.06 * uHot);
+  float a = f.a;
+  gl_FragColor = vec4(f.rgb * a, a);
+}
+`;
+
+/**
+ * A flamethrower jet along +x from the left edge of its quad. u: 0..1 along,
+ * v: -1..1 across. uIntensity sets how far it reaches.
+ */
+export const JET_FRAG = /* glsl */ `
+${COMMON}
+${FIRE_PALETTE}
+uniform float uIntensity;
+void main() {
+  if (uIntensity < 0.01) discard;
+  float u = vUv.x;
+  float v = vUv.y * 2.0 - 1.0;
+  float td = drawn(15.0);
+  float w = (0.06 + 0.55 * u) * (1.0 - smoothstep(0.7, 1.0, u) * 0.4);
+  float n = fbm(vec2(u * 4.0 - td * 9.0, v * 1.8 + uSeed));
+  float n2 = fbm(vec2(u * 9.0 - td * 15.0, v * 3.5 - uSeed));
+  float s = w - abs(v + (n - 0.5) * 0.7 * u) + (n2 - 0.5) * 0.35 * u;
+  // Breaks into puffs toward the end, and reaches only as far as the intensity.
+  s -= smoothstep(0.55, 1.0, u) * n2 * 0.45;
+  s -= max(0.0, u - uIntensity * 0.95) * 4.0;
+  float n3 = fbm(vec2(u * 6.0 - td * 12.0, v * 2.5 + uSeed * 2.0));
+  float inner = s - u * 0.12 + (n3 - 0.5) * 0.2;
+  // Bluish-white at the nozzle: the hottest part.
+  vec4 f = fireBands(s, inner, 1.0, 0.15 * (1.0 - smoothstep(0.0, 0.3, u)));
+  vec3 c = mix(f.rgb, vec3(0.85, 0.95, 1.0), band(s, 0.12) * (1.0 - smoothstep(0.05, 0.22, u)));
+  gl_FragColor = vec4(c * f.a, f.a);
+}
+`;
+
+/**
+ * Fireball: a cel-shaded burst that rises, then turns to cartoon smoke.
+ * Local space -1..1; uAge 0..1 over its life.
+ */
+export const FIREBALL_FRAG = /* glsl */ `
+${COMMON}
+${FIRE_PALETTE}
+uniform float uAge;
+const vec3 S_DARK = vec3(0.16, 0.14, 0.20);
+const vec3 S_MID = vec3(0.32, 0.30, 0.38);
+const vec3 S_LIGHT = vec3(0.52, 0.50, 0.58);
+void main() {
+  vec2 p = vUv * 2.0 - 1.0;
+  float t = uAge;
+  float td = drawn(12.0);
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float R = 0.18 + 0.42 * (1.0 - pow(1.0 - t, 2.5));
+  float n = fbm(p * 3.2 + vec2(uSeed, -td * 2.0));
+  float n2 = fbm(p * 6.5 - vec2(td * 3.0, uSeed));
+  // Lumpy, cauliflower edge.
+  float s = R - r + (n - 0.5) * 0.32 + (n2 - 0.5) * 0.12;
+  // Late on, it breaks up into puffs.
+  s -= smoothstep(0.45, 1.0, t) * (n2 * 0.35);
+
+  float fire = 1.0 - smoothstep(0.3, 0.7, t);
+  float inner = s - 0.05 + (n2 - 0.5) * 0.15;
+  vec4 f = fireBands(s, inner, 0.8, -0.25 * t);
+  vec3 smoke = S_DARK;
+  smoke = mix(smoke, S_MID, band(s, 0.05));
+  smoke = mix(smoke, S_LIGHT, band(s + (n2 - 0.5) * 0.1, 0.14));
+  vec3 col = mix(smoke, f.rgb, fire);
+  float alpha = band(s, 0.0) * (1.0 - smoothstep(0.7, 1.0, t));
+
+  // Sparks: radial streaks thrown out at the start.
+  float lanes = 40.0;
+  float lane = (ang / 6.2831853 + 0.5) * lanes;
+  float h = hash(vec2(floor(lane), uSeed + 7.0));
+  float headR = R + (0.15 + 0.5 * h) * t * 2.0;
+  float along = (headR - r) / 0.14;
+  float spark = step(0.0, along) * step(along, 1.0) * step(0.6, h)
+    * (1.0 - smoothstep(0.08, 0.15, abs(fract(lane) - 0.5))) * (1.0 - smoothstep(0.2, 0.5, t));
+  col = mix(col, F_YEL, spark * (1.0 - alpha));
+  alpha = max(alpha, spark);
+
+  gl_FragColor = vec4(col * alpha, alpha);
+}
+`;

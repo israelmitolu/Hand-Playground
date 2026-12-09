@@ -9,7 +9,7 @@ const SOURCE_TEXT: Record<Exclude<SourceLabel, null>, string> = {
   file: "Your recording",
 };
 
-const EFFECT_TEXT: Record<Effect, string> = { light: "Light", fire: "Fire", ink: "Ink" };
+const EFFECT_TEXT: Record<Effect, string> = { orb: "Orb", fire: "Fire", ink: "Ink", light: "Light" };
 
 function handLabel(n: number): string {
   if (n === 0) return "No hands in view";

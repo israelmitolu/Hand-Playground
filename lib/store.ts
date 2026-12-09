@@ -6,8 +6,8 @@ export type SessionStatus = "idle" | "starting" | "running" | "error";
 /** What is feeding the pipeline. "synthetic" and "file" are both replays. */
 export type SourceLabel = "camera" | "synthetic" | "file" | null;
 /** What the particles draw. */
-export type Effect = "light" | "fire" | "ink";
-export const EFFECTS: readonly Effect[] = ["light", "fire", "ink"];
+export type Effect = "orb" | "fire" | "ink" | "light";
+export const EFFECTS: readonly Effect[] = ["orb", "fire", "ink", "light"];
 
 /** Low-frequency UI state only. Per-frame hand data lives in lib/hands/latest.ts. */
 interface UIState {
@@ -51,7 +51,7 @@ export const useUI = create<UIState>()((set) => ({
   errorKind: null,
   // Particles are the main view from slice 3; the skeleton is a diagnostic layer.
   showSkeleton: false,
-  effect: "fire",
+  effect: "orb",
   mirrored: true,
   tier: "high",
   tierFixed: false,

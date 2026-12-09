@@ -470,3 +470,88 @@ Bloom's mipmap chain is the expensive part on a CPU. A device without a usable G
 - **A tier change resets the particles,** a visible pop. It hasn't been seen on this machine, which never left high.
 - **Faint concentric bloom bands** (from slice 3b) are still there on high and medium.
 - **Nothing has been tested on a phone.** 390 px is a desktop browser at phone width: no real touch, no mobile GPU, no iOS Safari camera prompt.
+
+## Slice 3c: cel-shaded effects (Orb, Fire)
+
+*2026-12-09*
+
+The review of slice 3b was blunt again: "this looks ugly… I thought they would look good like anime style… this just looks like particle fires." The reference was anime energy-sphere and fire-technique effects. The diagnosis: what makes those read as anime isn't the subject but the drawing. They use:
+- flat colour bands with hard edges;
+- bold silhouettes;
+- shapes that boil on every drawing, not smoothly;
+- speed lines;
+- a charge-up before every release;
+- impact frames.
+
+Thousands of soft additive points can't produce any of that, however well tuned.
+
+### What shipped
+
+- **Two new effects drawn as shaders on quads placed at the hands** (`components/scene/toonShaders.ts`, `VfxFields.tsx`). They have no particles and no simulation.
+  - Every shape is a signed-distance or noise field cut into 3–5 flat colour bands with one-pixel antialiased edges (`fwidth`).
+  - Noise advances in stepped time, 12 drawings a second, so shapes boil like hand-drawn effects.
+  - Normal (premultiplied) blending, not additive, so colours stay flat instead of washing to white.
+- **Orb (the new default).**
+  - **Open palm:** charges a spinning sphere in about 0.7 s.
+    - The sphere is banded blue with a small white core.
+    - White swirl lines rotate about one dominant axis, with a fainter cross-current.
+    - Two orbit rings, with their back halves hidden behind the sphere.
+    - Crescent wind blades spiral just outside it.
+    - While charging, speed lines converge on it.
+  - **Pinch:** squeezes it to the fingertips.
+  - **Fist:** releases it as a shockwave: a white flash, a jagged ring with radial speed lines, an impact frame, and a short screen shake.
+- **Fire, redrawn.**
+  - **Fingertips:** cel-shaded candle flames, with a dark-red outline and red, orange, yellow and pale-core bands. Inner bands follow their own noise so they read as licks, not rings; the edges are scalloped.
+  - **Open palm:** a big flame in the palm.
+  - **Pinch:** a flamethrower jet out from the pinch point, bluish at the nozzle.
+  - **Fist:** a large hot flame around the fist.
+  - **Fist then open:** a fireball that rises, throws sparks, and turns into toon smoke. It comes with an impact frame and a shake.
+- **Gesture logic is framework-free** (`lib/vfx/handFx.ts`, 6 tests):
+  - charge, with a 0.8 s hold grace so open → relax → fist still releases;
+  - release on the rising edge of fist;
+  - fireball only within 1 s of a fist.
+- **`HandForces` gained eased open-palm strength and hand size** (wrist to middle knuckle). Effects scale with how near the hand is.
+- **The impact frame** inverts the whole stage (`filter: invert(1) hue-rotate(180deg)`) for 90 ms, about five frames. The shake is a 280 ms Web Animations translate. Neither runs with reduced motion. The fireball also doesn't, because it rides on the open-palm burst, which reduced motion turns off.
+- **The intro's gesture guide is per effect.** The headline is now "Conjure with your hands." The demo behind the intro uses the Orb.
+- **The particle Fire from slice 3b is deleted.** Light and Ink stay as effects 4 and 3.
+- **The harness** has a `replay-release` shot, which waits for the first release or fireball and freezes 220 ms later.
+
+### Decisions
+
+- **Shaders on quads, not full-screen passes.** Each effect pays only for its own pixels, about a hand-sized square per element.
+- **The names stay generic** ("Orb", "Fire"). This is a public portfolio piece; it borrows a style, not a franchise's names or designs.
+- **Charge, then release.** A release only lands if there was a visible build-up. The orb needs at least 25% charge, and the fireball needs a fist within the last second. Opening the hand alone no longer fires anything in these effects.
+- **Flames always point up,** whatever the hand's angle. Fire rises; tilting the flame with the hand looked wrong in early reasoning, and needs a real hand to judge.
+
+### Alternatives rejected
+
+- **Sprite-sheet flipbooks** of drawn effects. That would mean licensing or drawing frames, and the frames can't follow the hand's size or the gesture's strength.
+- **More particle tuning.** The problem was the medium, not the parameters.
+- **A dark outline on the orb.** It made the orb read as a sticker. Energy reads better with a light edge and bloom.
+
+### Measured
+
+- **Intel UHD 630 (headless Chromium, ANGLE GL):**
+  - Orb and Fire render at 57–60 fps (the vsync cap) in every replay shot at both widths, high tier.
+  - Live camera on the Orb: also 59–60 fps.
+- **Bundle:**
+  - Initial JS: 184.6 KiB gzip.
+  - Lazy scene chunk: 291.0 KiB gzip (+4.4 KiB; the deleted particle fire offsets most of the new shaders).
+- **Tests:** 43 pass (+6).
+
+### What failed or surprised me
+
+1. **My first orb was a white blob.** A big white core plus bloom hid the swirl lines, which are the whole point. A mostly saturated-blue body and a small core fixed it.
+2. **The first shockwave filled the screen and had a notch.** Noise sampled on `atan()` angle jumps at ±π. It's now sampled on the direction vector.
+3. **The first flames were white candles with flat bottoms.** The core band was too wide, and the teardrop was cut by the quad edge.
+4. **React's lint rule forbids mutating objects held in `useState`** (meshes, uniforms). The per-frame work moved into plain `Rig` classes that own their meshes. That's the same pattern the simulations already used, and a cleaner split anyway.
+
+### What looks off
+
+- **Stills can't show what matters most:** the boil, the spin, the charge-up, the impact frame. Every judgement here is from screenshots. The impact frame isn't captured at all (it lasts 90 ms).
+- **The orb's swirl lines are still busier than the reference look,** which has fewer, bolder streaks.
+- **The flamethrower jet is very large** (4.5 hand sizes) and often runs off screen.
+- **The fist flame is a single teardrop** rather than a blaze wrapping the fist.
+- **On the landing page the demo orb passes behind the headline.**
+- **Faint concentric bloom bands** are still visible around the orbs.
+- **Untested with a real hand,** as before.

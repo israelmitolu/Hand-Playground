@@ -9,12 +9,10 @@ import { HandForces, worldUnit } from "@/lib/particles/handForces";
 import { QualityGovernor, TIERS, type Tier } from "@/lib/perf/quality";
 import { sceneStats } from "@/lib/particles/stats";
 import { useUI, type Effect } from "@/lib/store";
-import { FIRE } from "./fireShaders";
 import { FluidSim } from "./FluidSim";
 import { ParticleSim } from "./ParticleSim";
-import { LIGHT, type ParticleShaders } from "./shaders";
-
-const SHADERS: Record<Exclude<Effect, "ink">, ParticleShaders> = { light: LIGHT, fire: FIRE };
+import { LIGHT } from "./shaders";
+import { OrbField, ToonFireField } from "./VfxFields";
 
 const MAX_STEP_DT = 1 / 15;
 const MAX_FRAME_DT = 0.1;
@@ -32,12 +30,12 @@ function frameInputs() {
 }
 
 /** Remounted (key) when the effect or tier changes: each has its own simulation. */
-function Field({ effect, side }: { effect: Exclude<Effect, "ink">; side: number }) {
+function Field({ side }: { side: number }) {
   const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
   const [sim] = useState(() => {
     const U = worldUnit(size);
-    return new ParticleSim(gl, side, { x: size.width / 2 / U, y: size.height / 2 / U }, SHADERS[effect]);
+    return new ParticleSim(gl, side, { x: size.width / 2 / U, y: size.height / 2 / U }, LIGHT);
   });
   const [forces] = useState(() => new HandForces());
 
@@ -56,10 +54,6 @@ function Field({ effect, side }: { effect: Exclude<Effect, "ink">; side: number 
     if (sceneStats.paused) return;
     const { width, height } = state.size;
     const U = worldUnit(state.size);
-    if (state.camera.zoom !== U) {
-      state.camera.zoom = U;
-      state.camera.updateProjectionMatrix();
-    }
     // Keep simulated time equal to real time down to ~10 fps by sub-stepping
     // (each step ≤ 1/15 s, stable for these springs). Beyond that, clamp: after
     // a stall (hidden tab, GC) a huge step would fling particles off screen.
@@ -113,6 +107,32 @@ function InkField({ fluidRes, dyeRes }: { fluidRes: number; dyeRes: number }) {
   });
 
   return sim.error ? null : <primitive object={sim.mesh} />;
+}
+
+/** Orthographic camera in world units: one unit is half the shorter screen side. */
+function WorldCamera() {
+  useFrame((state) => {
+    const U = worldUnit(state.size);
+    if (state.camera.zoom !== U) {
+      state.camera.zoom = U;
+      state.camera.updateProjectionMatrix();
+    }
+  });
+  return null;
+}
+
+function EffectField({ effect, tier }: { effect: Effect; tier: Tier }) {
+  const q = TIERS[tier];
+  switch (effect) {
+    case "orb":
+      return <OrbField />;
+    case "fire":
+      return <ToonFireField />;
+    case "ink":
+      return <InkField key={tier} fluidRes={q.fluidRes} dyeRes={q.dyeRes} />;
+    case "light":
+      return <Field key={tier} side={q.side} />;
+  }
 }
 
 /** True when WebGL is drawn by a CPU rasteriser (SwiftShader, llvmpipe): start on the low tier. */
@@ -181,12 +201,9 @@ export default function ParticleScene() {
           camera={{ position: [0, 0, 10], near: 0.1, far: 100 }}
           onCreated={({ gl }) => gl.setClearColor(0x000000, 0)}
         >
+          <WorldCamera />
           <QualityWatch />
-          {effect === "ink" ? (
-            <InkField key={tier} fluidRes={q.fluidRes} dyeRes={q.dyeRes} />
-          ) : (
-            <Field key={`${effect}-${tier}`} effect={effect} side={q.side} />
-          )}
+          <EffectField key={effect} effect={effect} tier={tier} />
           {q.bloom && (
             <EffectComposer multisampling={0}>
               <Bloom mipmapBlur luminanceThreshold={0.3} luminanceSmoothing={0.3} intensity={0.9} radius={0.45} />
