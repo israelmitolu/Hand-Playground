@@ -24,17 +24,20 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
     ui.setRecording(false);
     ui.setHandCount(0);
     ui.setSource(null);
+    ui.setBackdrop(false);
     ui.setStatus("idle");
   }, []);
 
   const begin = useCallback(
-    async (label: Exclude<SourceLabel, null>, make: () => Promise<HandSource>) => {
+    async (label: Exclude<SourceLabel, null>, make: () => Promise<HandSource>, backdrop = false) => {
       stop();
       const gen = generation.current;
       const ui = useUI.getState();
       ui.setNotice(null);
       ui.setSource(label);
-      ui.setStatus("starting");
+      ui.setBackdrop(backdrop);
+      // A backdrop plays behind whatever the intro shows, errors included; anything else starts fresh.
+      ui.setStatus("starting", backdrop ? undefined : null);
       try {
         const source = await make();
         const session = await runSession(source, {
@@ -49,6 +52,8 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
         if (gen !== generation.current) return;
         console.error(err);
         ui.setSource(null);
+        ui.setBackdrop(false);
+        if (backdrop) throw err; // the caller decides; the visitor didn't ask for it
         ui.setStatus("error", classifyCameraError(err));
       }
     },
@@ -66,15 +71,33 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
   }, [begin, videoRef]);
 
   const startReplay = useCallback(
-    (rec?: Recording, startAt = 0, holdAt?: number) =>
+    (rec?: Recording, startAt = 0, holdAt?: number, backdrop = false) =>
       // Label by what the data is, not where it came from: a synthetic file is still synthetic.
-      begin(rec && rec.source === "recorded" ? "file" : "synthetic", async () => {
-        const { ReplaySource } = await import("@/lib/hands/replay");
-        const data = rec ?? parseRecording(await (await fetch(DEMO_URL)).json());
-        return new ReplaySource(data, { startAt, holdAt });
-      }),
+      begin(
+        rec && rec.source === "recorded" ? "file" : "synthetic",
+        async () => {
+          const { ReplaySource } = await import("@/lib/hands/replay");
+          const data = rec ?? parseRecording(await (await fetch(DEMO_URL)).json());
+          return new ReplaySource(data, { startAt, holdAt });
+        },
+        backdrop,
+      ),
     [begin],
   );
+
+  /** The demo behind the intro. If it fails, the intro simply stays static. */
+  const startBackdrop = useCallback(() => startReplay(undefined, 0, undefined, true), [startReplay]);
+
+  /** "Try it without a camera": if the demo is already playing behind the intro, just bring it forward. */
+  const showDemo = useCallback(() => {
+    const ui = useUI.getState();
+    if (ui.backdrop && ui.status === "running" && ui.source === "synthetic") {
+      ui.setError(null);
+      ui.setBackdrop(false);
+      return;
+    }
+    return startReplay();
+  }, [startReplay]);
 
   /** Reads a recording the user picked. The file never leaves the browser. */
   const openFile = useCallback(
@@ -111,7 +134,7 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
 
   useEffect(() => () => sessionRef.current?.stop(), []);
 
-  return { startCamera, startReplay, openFile, stop, toggleRecording, recordedMs };
+  return { startCamera, startReplay, startBackdrop, showDemo, openFile, stop, toggleRecording, recordedMs };
 }
 
 function downloadJson(data: unknown, name: string) {

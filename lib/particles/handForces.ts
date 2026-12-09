@@ -56,10 +56,15 @@ export class HandForces {
 
   constructor(private readonly tuning: typeof FORCE_TUNING = FORCE_TUNING) {}
 
-  update(frame: ProcessedFrame, dt: number, view: Viewport, opts: { burst?: boolean } = {}): void {
+  update(
+    frame: ProcessedFrame,
+    dt: number,
+    view: Viewport,
+    opts: { burst?: boolean; mirrored?: boolean } = {},
+  ): void {
     const T = this.tuning;
     const U = worldUnit(view);
-    const fit = fitTransform(frame.width, frame.height, view.width, view.height);
+    const fit = fitTransform(frame.width, frame.height, view.width, view.height, opts.mirrored);
     const toWorld = (x: number, y: number): [number, number] => {
       const p = toBox(x, y, fit);
       return [(p.x - view.width / 2) / U, (view.height / 2 - p.y) / U];

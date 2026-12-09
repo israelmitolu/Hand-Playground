@@ -4,6 +4,8 @@ export interface CoverTransform {
   offsetY: number;
   srcW: number;
   srcH: number;
+  /** Flip x, so the view reads like a mirror. The video gets the same flip in CSS. */
+  mirrored?: boolean;
 }
 
 /**
@@ -32,17 +34,22 @@ export const MIN_VISIBLE = 0.7;
  * band. This crops a little and letterboxes the rest. The video element is
  * sized from the same transform, so landmarks and pixels always agree.
  */
-export function fitTransform(srcW: number, srcH: number, boxW: number, boxH: number): CoverTransform {
-  if (srcW <= 0 || srcH <= 0) return { scale: 1, offsetX: 0, offsetY: 0, srcW: 1, srcH: 1 };
+export function fitTransform(srcW: number, srcH: number, boxW: number, boxH: number, mirrored = false): CoverTransform {
+  if (srcW <= 0 || srcH <= 0) return { scale: 1, offsetX: 0, offsetY: 0, srcW: 1, srcH: 1, mirrored };
   const cover = Math.max(boxW / srcW, boxH / srcH);
   const scale = Math.min(cover, boxW / (MIN_VISIBLE * srcW), boxH / (MIN_VISIBLE * srcH));
-  return { scale, offsetX: (boxW - srcW * scale) / 2, offsetY: (boxH - srcH * scale) / 2, srcW, srcH };
+  return { scale, offsetX: (boxW - srcW * scale) / 2, offsetY: (boxH - srcH * scale) / 2, srcW, srcH, mirrored };
 }
 
-/** Normalized landmark → box pixels under a cover transform. */
+/**
+ * Normalized landmark → box pixels under a cover transform. The video is
+ * centred in the box, so mirroring x about the frame's centre matches a CSS
+ * scaleX(-1) on the video.
+ */
 export function toBox(nx: number, ny: number, t: CoverTransform): { x: number; y: number } {
+  const x = t.mirrored ? 1 - nx : nx;
   return {
-    x: nx * t.srcW * t.scale + t.offsetX,
+    x: x * t.srcW * t.scale + t.offsetX,
     y: ny * t.srcH * t.scale + t.offsetY,
   };
 }

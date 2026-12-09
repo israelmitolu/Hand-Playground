@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { readFrame, trackerStats } from "@/lib/hands/latest";
 import { RateMeter } from "@/lib/perf/fps";
 import { sceneStats } from "@/lib/particles/stats";
+import { useUI } from "@/lib/store";
 
 declare global {
   interface Window {
@@ -29,6 +30,10 @@ export function PerfHud() {
       trackerFps: Math.round(trackerStats.fps),
       inferenceMs: Number(trackerStats.inferenceMs.toFixed(1)),
       delegate: trackerStats.delegate,
+      tier: `${useUI.getState().tier}${useUI.getState().tierFixed ? " (fixed)" : ""}`,
+      tierChanges: sceneStats.tierChanges,
+      motion: useUI.getState().reducedMotion ? "reduced" : "full",
+      mirrored: useUI.getState().mirrored,
       sim: sceneStats.sim,
       particles: sceneStats.particles,
       simType: sceneStats.dataType,
@@ -58,7 +63,9 @@ export function PerfHud() {
         ["Tracker", `${s.trackerFps} fps`],
         ["Inference", `${s.inferenceMs} ms`],
         ["Delegate", s.delegate],
+        ["Quality", `${s.tier}, ${s.tierChanges} change${s.tierChanges === 1 ? "" : "s"}`],
         ["Simulation", `${s.sim} (${s.simType})`],
+        ["Motion", s.motion],
         ["Bursts", String(s.bursts)],
         ...s.hands.map(
           (h): [string, string] => [

@@ -66,7 +66,9 @@ export class HandTracker {
 function toFrame(r: HandLandmarkerResult, t: number, width: number, height: number): HandFrame {
   const hands: TrackedHand[] = r.landmarks.map((lms, i) => {
     const cat = r.handedness[i]?.[0];
-    const handedness: Handedness = cat?.categoryName === "Left" ? "Left" : "Right";
+    // MediaPipe labels hands as if the image were mirrored (a selfie view). We
+    // pass the camera's unmirrored frames, so its "Left" is the subject's right.
+    const handedness: Handedness = cat?.categoryName === "Left" ? "Right" : "Left";
     return {
       handedness,
       score: cat?.score ?? 0,

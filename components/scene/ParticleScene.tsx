@@ -3,8 +3,10 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { Component, useEffect, useState, type ReactNode } from "react";
+import type { WebGLRenderer } from "three";
 import { readFrame } from "@/lib/hands/latest";
 import { HandForces, worldUnit } from "@/lib/particles/handForces";
+import { QualityGovernor, TIERS, type Tier } from "@/lib/perf/quality";
 import { sceneStats } from "@/lib/particles/stats";
 import { useUI, type Effect } from "@/lib/store";
 import { FIRE } from "./fireShaders";
@@ -14,18 +16,28 @@ import { LIGHT, type ParticleShaders } from "./shaders";
 
 const SHADERS: Record<Exclude<Effect, "ink">, ParticleShaders> = { light: LIGHT, fire: FIRE };
 
-/** Particles per side of the simulation texture: 256² = 65,536. Quality tiers arrive in slice 4. */
-const SIDE = 256;
 const MAX_STEP_DT = 1 / 15;
 const MAX_FRAME_DT = 0.1;
 
-/** Remounted (key) when the effect changes: each effect has its own simulation. */
-function Field({ effect }: { effect: Exclude<Effect, "ink"> }) {
+/** Reduced motion: drift and flicker run at this fraction, and bursts are off. */
+const REDUCED_MOTION = 0.25;
+
+/** Per-frame inputs both fields share. */
+function frameInputs() {
+  const ui = useUI.getState();
+  return {
+    motion: ui.reducedMotion ? REDUCED_MOTION : 1,
+    opts: { burst: !ui.reducedMotion, mirrored: ui.mirrored },
+  };
+}
+
+/** Remounted (key) when the effect or tier changes: each has its own simulation. */
+function Field({ effect, side }: { effect: Exclude<Effect, "ink">; side: number }) {
   const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
   const [sim] = useState(() => {
     const U = worldUnit(size);
-    return new ParticleSim(gl, SIDE, { x: size.width / 2 / U, y: size.height / 2 / U }, SHADERS[effect]);
+    return new ParticleSim(gl, side, { x: size.width / 2 / U, y: size.height / 2 / U }, SHADERS[effect]);
   });
   const [forces] = useState(() => new HandForces());
 
@@ -54,13 +66,14 @@ function Field({ effect }: { effect: Exclude<Effect, "ink"> }) {
     const elapsed = Math.min(delta, MAX_FRAME_DT);
     const steps = Math.max(1, Math.ceil(elapsed / MAX_STEP_DT));
     const dt = elapsed / steps;
-    forces.update(readFrame(), elapsed, state.size);
+    const { motion, opts } = frameInputs();
+    forces.update(readFrame(), elapsed, state.size, opts);
     sceneStats.bursts = forces.bursts;
     sim.setScale(2, state.viewport.dpr, U);
     const half = { x: width / 2 / U, y: height / 2 / U };
     const t0 = state.clock.elapsedTime - elapsed;
     for (let i = 0; i < steps; i++) {
-      sim.step(dt, t0 + (i + 1) * dt, half, forces);
+      sim.step(dt, t0 + (i + 1) * dt, half, forces, motion);
       // The burst is an impulse: apply it on the first sub-step only.
       if (i === 0) forces.burst.fill(0);
     }
@@ -70,10 +83,10 @@ function Field({ effect }: { effect: Exclude<Effect, "ink"> }) {
 }
 
 /** Ink: a fluid simulation stirred by the hands. */
-function InkField() {
+function InkField({ fluidRes, dyeRes }: { fluidRes: number; dyeRes: number }) {
   const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
-  const [sim] = useState(() => new FluidSim(gl, size.width, size.height));
+  const [sim] = useState(() => new FluidSim(gl, size.width, size.height, { simRes: fluidRes, dyeRes }));
   const [forces] = useState(() => new HandForces());
 
   useEffect(() => {
@@ -92,13 +105,45 @@ function InkField() {
   useFrame((state, delta) => {
     if (sceneStats.paused) return;
     const elapsed = Math.min(delta, MAX_FRAME_DT);
-    forces.update(readFrame(), elapsed, state.size);
+    const { motion, opts } = frameInputs();
+    forces.update(readFrame(), elapsed, state.size, opts);
     sceneStats.bursts = forces.bursts;
     const U = worldUnit(state.size);
-    sim.step(elapsed, forces, { x: state.size.width / 2 / U, y: state.size.height / 2 / U });
+    sim.step(elapsed, forces, { x: state.size.width / 2 / U, y: state.size.height / 2 / U }, motion);
   });
 
   return sim.error ? null : <primitive object={sim.mesh} />;
+}
+
+/** True when WebGL is drawn by a CPU rasteriser (SwiftShader, llvmpipe): start on the low tier. */
+function isSoftwareGL(gl: WebGLRenderer): boolean {
+  const ctx = gl.getContext();
+  const ext = ctx.getExtension("WEBGL_debug_renderer_info");
+  const name = String(ctx.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : ctx.RENDERER));
+  return /swiftshader|llvmpipe|softpipe|software/i.test(name);
+}
+
+/**
+ * Measures frame time and moves between quality tiers (see lib/perf/quality.ts).
+ * Writes to the store only when the tier changes.
+ */
+function QualityWatch() {
+  const gl = useThree((s) => s.gl);
+  const [governor] = useState(() => {
+    const ui = useUI.getState();
+    if (!ui.tierFixed && isSoftwareGL(gl)) ui.setTier("low");
+    return new QualityGovernor(useUI.getState().tier);
+  });
+  useFrame((_, delta) => {
+    const ui = useUI.getState();
+    if (sceneStats.paused || ui.tierFixed) return;
+    const next = governor.frame(delta * 1000);
+    if (next) {
+      sceneStats.tierChanges = governor.changes;
+      ui.setTier(next);
+    }
+  });
+  return null;
 }
 
 /** If WebGL can't run the particles, say so and show the skeleton instead. */
@@ -124,20 +169,29 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 export default function ParticleScene() {
   const effect = useUI((s) => s.effect);
+  const tier: Tier = useUI((s) => s.tier);
+  const q = TIERS[tier];
   return (
     <div className="scene" aria-hidden="true">
       <SceneBoundary>
         <Canvas
           orthographic
-          dpr={[1, 2]}
+          dpr={[1, q.dpr]}
           gl={{ alpha: true, antialias: false, powerPreference: "high-performance" }}
           camera={{ position: [0, 0, 10], near: 0.1, far: 100 }}
           onCreated={({ gl }) => gl.setClearColor(0x000000, 0)}
         >
-          {effect === "ink" ? <InkField /> : <Field key={effect} effect={effect} />}
-          <EffectComposer multisampling={0}>
-            <Bloom mipmapBlur luminanceThreshold={0.3} luminanceSmoothing={0.3} intensity={0.9} radius={0.45} />
-          </EffectComposer>
+          <QualityWatch />
+          {effect === "ink" ? (
+            <InkField key={tier} fluidRes={q.fluidRes} dyeRes={q.dyeRes} />
+          ) : (
+            <Field key={`${effect}-${tier}`} effect={effect} side={q.side} />
+          )}
+          {q.bloom && (
+            <EffectComposer multisampling={0}>
+              <Bloom mipmapBlur luminanceThreshold={0.3} luminanceSmoothing={0.3} intensity={0.9} radius={0.45} />
+            </EffectComposer>
+          )}
         </Canvas>
       </SceneBoundary>
     </div>

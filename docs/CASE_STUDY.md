@@ -372,3 +372,101 @@ Bloom's mipmap chain is the expensive part on a CPU. A device without a usable G
 - **The synthetic replay never stops moving,** so Ink always looks busier in the shots than it will with a real hand that rests.
 - **Fingertip spawn points are white-hot dots** during a fireball, because flames respawn there while the burst is in flight.
 - **Pinch ink is yellow over blue, so it mixes to a muddy green-grey** where they overlap.
+
+## Slice 4: permission, designed states, mirror, reduced motion, quality tiers
+
+*2026-12-09*
+
+### What shipped
+
+- **The intro teaches the gestures,** since the skeleton is off by default: Move, Pinch, Fist and Open your hand, each with one line.
+  - On wide screens the guide sits in a column at the bottom right; on phones it's a list under the copy.
+- **The demo plays behind the intro.** Before this, the top half of the landing page was empty blue. Now the synthetic hands burn in Fire behind the copy, with a scrim for legibility.
+  - It also plays behind error states.
+  - "Try it without a camera" brings the running demo forward instead of reloading it.
+  - It doesn't run with reduced motion; that intro stays still.
+- **A "Waiting for the camera…" state** while the browser's permission prompt is up, with Cancel.
+- **Designed error states,** each with a heading, what to do, and a way forward. Each one offers "Try it without a camera", made primary when retrying can't help.
+  - **denied:** how to unblock the camera in site settings.
+  - **denied, known up front:** if the Permissions API already says the camera is blocked, the page opens on that state rather than a Start button that can only fail. If the visitor unblocks it while the page is open, the state clears itself.
+  - **not-found** and **in-use.**
+  - **insecure** and **unsupported:** no Try again, since it can't work.
+  - **tracker:** new in this slice. The camera worked but the model or WASM didn't load, which previously surfaced as "unknown".
+- **Mirrored view, on by default,** with an M key and a button. The video gets a CSS `scaleX(-1)`. Landmarks get the same flip in `fitTransform`, so the skeleton, particles and fluid all agree.
+- **The handedness label is now swapped at the tracker.** MediaPipe labels hands as if the input were a mirrored selfie image; we pass it the camera's unmirrored frames.
+- **Reduced motion** (`prefers-reduced-motion`, followed live):
+  - no bursts;
+  - drift, flicker and fluid forces at 25%;
+  - no demo behind the intro;
+  - the gesture guide says bursts are off.
+- **Quality tiers chosen by measured frame time** (`lib/perf/quality.ts`, framework-free, 5 tests):
+
+  | Tier | Particles | DPR cap | Bloom | Ink grid / dye |
+  |---|---|---|---|---|
+  | high | 256² = 65,536 | 2 | on | 128 / 512 |
+  | medium | 192² = 36,864 | 1.5 | on | 96 / 384 |
+  | low | 128² = 16,384 | 1 | off | 64 / 256 |
+
+  - **Stepping down:** after 2 s with mean frame time over 22.2 ms (below 45 fps).
+  - **Stepping up:** after 8 s under 17.5 ms (above 57 fps).
+  - **Warm-up:** 1.5 s after any change, for shader compilation and remount.
+  - **Stalls:** deltas over 250 ms (hidden tab, GC) are ignored.
+  - **Back-off:** after falling from a tier it waits 20 s before retrying, doubling each time, so a borderline device doesn't flip between two tiers.
+  - **Software renderers** (SwiftShader, llvmpipe) start on low.
+  - `?tier=` fixes the tier. The HUD shows the tier and the number of changes.
+- **The screenshot harness** simulates each camera failure in the page (a rejecting `getUserMedia` with the browser's error name, `isSecureContext` false, no `mediaDevices`, a blocked model URL, or a Permissions API that says denied). Every state gets a real screenshot.
+
+### Decisions
+
+- **The error lives apart from the session status.** With a demo playing behind the intro, the status is "running" while an error is on screen. `errorKind` is cleared only when the visitor starts something; a backdrop start keeps it.
+- **A backdrop that fails is silent and isn't retried.** The visitor didn't ask for it; the intro just stays static. Otherwise a failing demo fetch would loop: fail, back to idle, start the backdrop again.
+- **The tier remounts the simulation.** Particle count and grid size are fixed at creation. A tier change costs a visible reset, at most once every few seconds and rarely more than once a session.
+- **Frame time, not fps, drives tiers, and only downward moves are fast.** At a 60 Hz vsync cap, "60 fps" can't say how much headroom there is. Stepping down quickly matters more than stepping up.
+- **The mirror applies to replays too.** The synthetic fixture is authored in camera coordinates like a real recording, so the same flip shows it the way a visitor would see themselves.
+
+### Alternatives rejected
+
+- **A static illustration or video loop behind the intro.** The real scene is the pitch, and it's already in the lazy chunk. A video would add megabytes and go stale whenever the effects change.
+- **Picking tiers from `navigator.hardwareConcurrency` or `deviceMemory`.** They don't measure the GPU, and Safari doesn't expose `deviceMemory`. Measuring is cheap and honest. The only up-front guess is "software renderer → low".
+- **Swapping handedness only when mirrored.** The label describes the subject's hand, not the view. It depends on what MediaPipe was given (unmirrored frames, always), not on how we display it.
+
+### Measured
+
+**On the Intel UHD 630 iGPU (headless Chromium, ANGLE GL), high tier, 1440×900 and 390×844:**
+- Render: 59–60 fps in every replay and live scene (the vsync cap). Tier changes: 0.
+- **Live camera, MediaPipe GPU delegate: inference 12.7–16.3 ms a frame**, tracker 20 fps. The detection duty cycle (wait as long as inference took) caps it there. This is the first real-GPU tracker number in this log.
+
+**Under SwiftShader:**
+- The tier starts at low, as designed (software renderer detected).
+- Render rates on low:
+
+  | Scene | 1440×900 | 390×844 |
+  |---|---|---|
+  | Replay, Fire | 20–24 fps | 40–50 fps |
+  | Camera | 24 fps | 33 fps |
+
+- CPU-delegate inference: 192 ms at 390. At 1440 the HUD read 3,477 ms, presumably a stalled first frame.
+- **This is the "no usable GPU" floor:** usable for replay at phone sizes, not for camera tracking.
+
+**Reduced motion:** 0 bursts while the replay crossed open-palm onsets (`replay-reduced-motion`, asserted by the harness).
+
+**Bundle:**
+- Initial JS 184.4 KiB gzip (+2.3 KiB: intro states, store, quality governor).
+- The lazy scene chunk is 286.6 KiB gzip.
+- **What the landing page now costs:** the lazy scene chunk (286.6 KiB) plus the synthetic demo (311 KiB raw, 92 KiB gzipped) load immediately, except with reduced motion. Before, they loaded only after a click. The 7.8 MB model (5.9 MB gzipped) still loads only on Start camera.
+
+**Tests:** 37 pass. New ones cover the governor (steady 60 stays high; 30 fps steps down one tier at a time within ~3.5 s; stalls ignored; slow climb with headroom; back-off on a borderline device that manages medium but not high) and the mirror mapping.
+
+### What failed or surprised me
+
+1. **My own copy was inaccurate.** The first error screen said "You can still play with a *recorded* pair of hands". The demo is synthetic. It now says "simulated, not recorded".
+2. **The first backdrop screenshots showed an empty landing.** The shot was taken at network-idle, before the scene chunk and demo had loaded. On a slow connection a visitor sees that empty state for as long as the chunk takes, so the static intro still has to stand on its own. It does, because it's the previous design.
+3. **Simulating camera failures was easier than expected.** `getUserMedia` rejecting with a `DOMException` of the right name exercises the real classification path. The earlier plan assumed only "denied" could be tested headlessly.
+
+### What looks off
+
+- **At 390, the demo's flames pass behind the headline.** It stays readable (bold, near-white, over the scrim), but it's busy.
+- **The handedness swap is per MediaPipe's documentation and is not verified with a real hand.** If it's wrong, the two hands' colours are swapped and nothing else changes.
+- **A tier change resets the particles,** a visible pop. It hasn't been seen on this machine, which never left high.
+- **Faint concentric bloom bands** (from slice 3b) are still there on high and medium.
+- **Nothing has been tested on a phone.** 390 px is a desktop browser at phone width: no real touch, no mobile GPU, no iOS Safari camera prompt.

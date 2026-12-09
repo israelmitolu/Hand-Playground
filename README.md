@@ -10,11 +10,14 @@ pnpm install        # also copies the MediaPipe WASM into public/mediapipe
 pnpm dev            # http://localhost:3000
 ```
 
-Effects: Light, Fire and Ink (keys 1, 2, 3). S toggles the hand skeleton.
+Effects: Light, Fire and Ink (keys 1, 2, 3). S toggles the hand skeleton, M the
+mirrored view. Quality (particle count, resolution, bloom) adapts to measured
+frame time; reduced motion turns bursts off and calms everything else.
 
 URL flags: `?debug` shows the perf and gesture readout. `?replay` plays the
 synthetic demo without a camera. `&at=3200` starts the demo 3.2 s in.
-`&effect=ink` picks an effect.
+`&effect=ink` picks an effect, `&tier=low|medium|high` fixes the quality tier,
+`&mirror=0` starts unmirrored.
 
 ## Checks
 
@@ -31,7 +34,7 @@ node scripts/bundle-size.mjs   # initial vs lazy JS, after a build
 
 - `lib/hands/`: framework-free tracking (camera, tracker, smoothing, gestures,
   pipeline, sources for camera and replay, recording format, landmark store, mapping)
-- `lib/perf/`: rate meters
+- `lib/perf/`: rate meters, quality tiers
 - `lib/store.ts`: Zustand, UI state only; per-frame hand data never goes through React
 - `components/`: React UI
 - `docs/CASE_STUDY.md`: decisions, measurements and what went wrong, per slice

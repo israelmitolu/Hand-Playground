@@ -32,6 +32,8 @@ export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: 
   const toggleSkeleton = useUI((s) => s.toggleSkeleton);
   const effect = useUI((s) => s.effect);
   const setEffect = useUI((s) => s.setEffect);
+  const mirrored = useUI((s) => s.mirrored);
+  const toggleMirrored = useUI((s) => s.toggleMirrored);
   const fileRef = useRef<HTMLInputElement>(null);
   const live = source === "camera";
 
@@ -58,6 +60,9 @@ export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: 
         ))}
         <button type="button" className="button-text" aria-pressed={showSkeleton} onClick={toggleSkeleton}>
           Skeleton <kbd>S</kbd>
+        </button>
+        <button type="button" className="button-text" aria-pressed={mirrored} onClick={toggleMirrored}>
+          Mirror <kbd>M</kbd>
         </button>
         {live ? (
           <button type="button" className="button-text" data-recording={recording} onClick={onToggleRecording}>

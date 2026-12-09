@@ -24,6 +24,7 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
     let raf = 0;
     let drawnVersion = -1;
     let drawnVisible = false;
+    let drawnMirrored = false;
     let sizeDirty = true;
     const fontFamily = getComputedStyle(canvas).fontFamily;
     const ro = new ResizeObserver(() => (sizeDirty = true));
@@ -31,9 +32,9 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const visible = useUI.getState().showSkeleton;
+      const { showSkeleton: visible, mirrored } = useUI.getState();
       const v = frameVersion();
-      if (!sizeDirty && v === drawnVersion && visible === drawnVisible) return;
+      if (!sizeDirty && v === drawnVersion && visible === drawnVisible && mirrored === drawnMirrored) return;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = canvas.clientWidth;
@@ -47,13 +48,14 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
       ctx.clearRect(0, 0, w, h);
       drawnVersion = v;
       drawnVisible = visible;
+      drawnMirrored = mirrored;
       if (!visible) return;
 
       const frame = readFrame();
       const video = videoRef.current;
       const srcW = frame.width || video?.videoWidth || 0;
       const srcH = frame.height || video?.videoHeight || 0;
-      const t = fitTransform(srcW, srcH, w, h);
+      const t = fitTransform(srcW, srcH, w, h, mirrored);
       // Joint size follows apparent hand size so far hands don't get fat dots.
       const unit = Math.max(1, Math.min(w, h) / 400);
 

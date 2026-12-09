@@ -4,6 +4,7 @@ export type CameraErrorKind =
   | "in-use" // device exists but another app holds it
   | "insecure" // page not served over HTTPS / localhost
   | "unsupported" // no mediaDevices API at all
+  | "tracker" // camera fine, but the hand-tracking model or WASM failed to load
   | "unknown";
 
 export class CameraError extends Error {

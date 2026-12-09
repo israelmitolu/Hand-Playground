@@ -37,9 +37,59 @@ const VIEWPORTS = [
   { name: "1440", width: 1440, height: 900 },
 ];
 
-/** Each scenario: url, browser setup, steps. `camera: false` launches without a fake device. */
+/** A getUserMedia that fails the way a browser does for `name` (a DOMException name). */
+const failCamera = (name) => `navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("simulated", "${name}"));`;
+/** The demo behind the intro: wait for it to start, then for the hands to come in. */
+const backdrop = async (page) => {
+  await page.locator('.stage[data-backdrop="true"][data-status="running"]').waitFor({ timeout: 15000 });
+  await page.waitForTimeout(2500);
+};
+const clickStart = async (page) => {
+  await page.getByRole("button", { name: "Start camera" }).click();
+  await page.locator(".intro[data-error]").waitFor({ timeout: 15000 });
+  await backdrop(page);
+};
+
+/**
+ * Each scenario: url, steps, and optional browser setup: `init` (a script run
+ * before the page's own), `route` (URL glob to make fail), `reducedMotion`.
+ */
 const SCENARIOS = [
-  { name: "intro", url: "/" },
+  { name: "intro", url: "/", steps: backdrop },
+  {
+    name: "intro-reduced-motion",
+    url: "/",
+    reducedMotion: "reduce",
+    steps: async (page) => {
+      await page.waitForTimeout(2000);
+      if (await page.locator(".stage[data-backdrop=true]").count()) throw new Error("backdrop ran under reduced motion");
+    },
+  },
+  {
+    name: "waiting-for-permission",
+    url: "/",
+    init: "navigator.mediaDevices.getUserMedia = () => new Promise(() => {});",
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Start camera" }).click();
+      await page.getByText("Waiting for the camera").waitFor();
+    },
+  },
+  { name: "error-denied", url: "/", init: failCamera("NotAllowedError"), steps: clickStart },
+  {
+    // The browser already knows the camera is blocked: shown on load, no click.
+    name: "error-denied-known",
+    url: "/",
+    init: `navigator.permissions.query = () => Promise.resolve({ state: "denied", addEventListener() {}, removeEventListener() {} });`,
+    steps: async (page) => {
+      await page.locator(".intro[data-error=denied]").waitFor({ timeout: 5000 });
+      await backdrop(page);
+    },
+  },
+  { name: "error-not-found", url: "/", init: failCamera("NotFoundError"), steps: clickStart },
+  { name: "error-in-use", url: "/", init: failCamera("NotReadableError"), steps: clickStart },
+  { name: "error-insecure", url: "/", init: `Object.defineProperty(window, "isSecureContext", { value: false });`, steps: clickStart },
+  { name: "error-unsupported", url: "/", init: `Object.defineProperty(navigator, "mediaDevices", { value: undefined });`, steps: clickStart },
+  { name: "error-tracker", url: "/", route: "**/hand_landmarker.task", steps: clickStart },
   {
     name: "live",
     url: "/?debug",
@@ -138,6 +188,35 @@ const SCENARIOS = [
     },
   },
   {
+    // Reduced motion: the clip has several open-palm onsets; none may burst.
+    name: "replay-reduced-motion",
+    url: "/?debug&replay&at=6600",
+    reducedMotion: "reduce",
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Stop replay" }).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(3000);
+      const { bursts, motion } = await page.evaluate(() => window.__handPlayground.stats());
+      if (bursts !== 0 || motion !== "reduced") throw new Error(`reduced motion: bursts=${bursts}, motion=${motion}`);
+    },
+  },
+  {
+    name: "replay-tier-low",
+    url: "/?debug&replay&at=2400&hold=3600&tier=low",
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Stop replay" }).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(2500);
+    },
+  },
+  {
+    name: "replay-not-mirrored",
+    url: "/?replay&at=2400&hold=3600&mirror=0",
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Stop replay" }).waitFor({ timeout: 15000 });
+      await page.keyboard.press("s");
+      await page.waitForTimeout(1600);
+    },
+  },
+  {
     name: "replay-skeleton",
     url: "/?replay&at=2400&hold=3600",
     steps: async (page) => {
@@ -201,6 +280,8 @@ try {
         permissions: sc.permissions ?? ["camera"],
         reducedMotion: sc.reducedMotion ?? "no-preference",
       });
+      if (sc.init) await ctx.addInitScript(sc.init);
+      if (sc.route) await ctx.route(sc.route, (r) => r.abort());
       const page = await ctx.newPage();
       const problems = [];
       page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));

@@ -1,4 +1,4 @@
-import { openCamera, stopStream } from "./camera";
+import { CameraError, openCamera, stopStream } from "./camera";
 import { trackerStats } from "./latest";
 import type { HandSource } from "./source";
 import { HandTracker } from "./tracker";
@@ -35,7 +35,9 @@ export class LiveSource implements HandSource {
       video.muted = true;
       video.playsInline = true;
       await video.play();
-      this.tracker = await trackerP;
+      this.tracker = await trackerP.catch((e: unknown) => {
+        throw new CameraError("tracker", e);
+      });
     } catch (err) {
       stopStream(this.stream);
       this.stream = null;

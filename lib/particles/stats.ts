@@ -4,6 +4,8 @@ export const sceneStats = {
   /** What the current effect simulates, for the readout, e.g. "65,536 particles" or "fluid 205×128". */
   sim: "none",
   bursts: 0,
+  /** Automatic quality tier changes this session. */
+  tierChanges: 0,
   dataType: "none" as "float" | "half" | "none",
   /** Debug only (?debug): freezes the simulation so a moment can be inspected or screenshotted. */
   paused: false,
