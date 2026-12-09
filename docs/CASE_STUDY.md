@@ -533,7 +533,7 @@ Thousands of soft additive points can't produce any of that, however well tuned.
 
 - **Intel UHD 630 (headless Chromium, ANGLE GL):**
   - Orb and Fire render at 57–60 fps (the vsync cap) in every replay shot at both widths, high tier.
-  - Live camera on the Orb: also 59–60 fps.
+  - Live camera on the Orb: 59–60 fps, with the tracker at 20 fps and 18–19 ms inference (fake camera, no hand in frame; re-checked after writing this entry).
 - **Bundle:**
   - Initial JS: 184.6 KiB gzip.
   - Lazy scene chunk: 291.0 KiB gzip (+4.4 KiB; the deleted particle fire offsets most of the new shaders).
