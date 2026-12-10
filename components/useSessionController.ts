@@ -17,6 +17,8 @@ const INTRO_STILL = 2000;
 /** Starts and stops sessions (camera or replay) and the recorder. UI calls these; nothing per-frame. */
 export function useSessionController(videoRef: RefObject<HTMLVideoElement | null>) {
   const sessionRef = useRef<Session | null>(null);
+  /** The source of a session that is still starting. */
+  const startingRef = useRef<HandSource | null>(null);
   const recorderRef = useRef<Recorder | null>(null);
   const generation = useRef(0);
 
@@ -25,11 +27,15 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
     recorderRef.current = null;
     sessionRef.current?.stop();
     sessionRef.current = null;
+    startingRef.current?.stop();
+    startingRef.current = null;
     const ui = useUI.getState();
     ui.setRecording(false);
     ui.setHandCount(0);
     ui.setSource(null);
     ui.setBackdrop(false);
+    ui.setCameraOn(false);
+    ui.setTrackerPercent(0);
     ui.setStatus("idle");
   }, []);
 
@@ -45,16 +51,20 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
       ui.setStatus("starting", backdrop ? undefined : null);
       try {
         const source = await make();
+        if (gen !== generation.current) return;
+        startingRef.current = source;
         const session = await runSession(source, {
           onRaw: (f) => recorderRef.current?.push(f),
           onSummary: (s) => useUI.getState().setHandCount(s.count),
         });
         // A newer start or a stop happened while this one was loading.
         if (gen !== generation.current) return session.stop();
+        startingRef.current = null;
         sessionRef.current = session;
         ui.setStatus("running");
       } catch (err) {
         if (gen !== generation.current) return;
+        startingRef.current = null;
         console.error(err);
         ui.setSource(null);
         ui.setBackdrop(false);
@@ -71,7 +81,8 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
     return begin("camera", async () => {
       // Imported on demand so the tracker is not in the first page load.
       const { LiveSource } = await import("@/lib/hands/live");
-      return new LiveSource(video);
+      const ui = useUI.getState();
+      return new LiveSource(video, { onCamera: () => ui.setCameraOn(true), onProgress: ui.setTrackerPercent });
     });
   }, [begin, videoRef]);
 

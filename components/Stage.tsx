@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, type CSSProperties } from "react";
+import { takeEarlyClick } from "@/lib/early";
 import { INK, PAPER, WORLDS } from "@/lib/effects";
 import { TIER_ORDER, type Tier } from "@/lib/perf/quality";
 import { pauseAudio, startAudio } from "@/lib/sfx/context";
@@ -34,7 +35,7 @@ export function Stage() {
   const world = WORLDS[effect];
   const debug = useDebugFlag();
   const ctl = useSessionController(videoRef);
-  const { startReplay, startBackdrop } = ctl;
+  const { startCamera, startReplay, startBackdrop, showDemo } = ctl;
   const backdrop = useUI((s) => s.backdrop);
   const urlReplay = useRef(false);
   const backdropFailed = useRef(false);
@@ -61,6 +62,14 @@ export function Stage() {
     if (status !== "idle" && status !== "error") return;
     startBackdrop(window.matchMedia("(prefers-reduced-motion: reduce)").matches).catch(() => (backdropFailed.current = true));
   }, [status, startBackdrop]);
+
+  // A button pressed while this code was still loading. After the effect above,
+  // whose demo it replaces, as a press would.
+  useEffect(() => {
+    const pressed = takeEarlyClick();
+    if (pressed === "camera") void startCamera();
+    if (pressed === "demo") void showDemo();
+  }, [startCamera, showDemo]);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");

@@ -52,7 +52,9 @@ project's own `/` redirects there.
 2. `vercel.json` sets the headers, because a static export ignores
    `next.config` headers:
    - `Permissions-Policy: camera=(self)`, everything else off;
-   - a CSP with `connect-src 'self'` (and `'wasm-unsafe-eval'` for MediaPipe);
+   - a CSP with `connect-src 'self' blob:` and, for MediaPipe, `'wasm-unsafe-eval'`.
+     `blob:` is for its runtime, which we download and hand over from memory; it
+     can't reach the network;
    - a one-week cache on the model and WASM, a one-year immutable cache on
      `/hand-playground/_next/static`.
 3. After the first deploy, check:

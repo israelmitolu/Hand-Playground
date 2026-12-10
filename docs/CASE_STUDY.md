@@ -930,3 +930,38 @@ The playground now lives at labs.mitolu.dev/hand-playground, next to the other e
 - **Rejected:** its own subdomain. It needed no code changes, but one address for the whole lab is easier to share.
 - **Cost:** browsers grant the camera per site, so allowing it here allows it for all of labs.mitolu.dev.
 - **What looks off:** the `record` screenshot scenario fails at 390px, because the download never starts. It failed the same way before this change.
+
+## Slice 10: the first load on a slow connection
+
+On a poor connection, the live site took 36–52 seconds from "Start camera" to the camera view. All that time it said "Waiting for the camera…", when it was really downloading. Worse, a press on "Start camera" before the page's own code had arrived did nothing.
+
+### What shipped
+
+- **"Loading hand tracking…" with real progress.** It replaces "Waiting for the camera…" as soon as the camera is on.
+- **An early press counts.** A one-line script in the HTML remembers it, the page says it is still loading, and the camera starts once the code is there.
+- **Cancel works at once.** Before, it left the download running and the camera on until the download finished. Allowing the camera after cancelling now turns it straight off again.
+
+### Decisions
+
+- **The app downloads the runtime and model itself,** both at once, and hands them to MediaPipe. MediaPipe fetches them one after the other, with no progress and no way to stop.
+- **Progress counts bytes after decompression.** Compressed responses don't say how long they are, so the total comes from the files' sizes at build time.
+- **The CSP's `connect-src` gained `blob:`.** MediaPipe only accepts a URL for its runtime, so it gets one that points at memory. It can't reach the network.
+
+### Alternatives rejected
+
+- **Downloading the files on page load.** It would hide the wait, but cost about 10 MB to everyone who only looks.
+- **Filling the browser's cache, then letting MediaPipe fetch as before.** Where the cache is small or off, that downloads everything twice.
+
+### Measured
+
+- **Repeat visits start a little slower:** mostly 0.6–1.1 s to the camera view, from 0.4–0.6 s, with one run at 3.4 s (six visits each, headless, local server). The browser can't reuse its compiled copy of a runtime that comes from memory.
+- **Tests:** 81 pass (three new, for the download). Two screenshot scenarios added, `loading-tracker` and `early-click`.
+
+### What failed or surprised me
+
+- **The `record` failure noted above had nothing to do with 390px.** The tracker warms up for about two seconds after the first start, so the test's 2.2 s recording held 0.1 to 0.6 s of data, or none at all, at either width. The narrow run just always came first. The test now records for 5 s.
+
+### What looks off
+
+- **Not yet tried on a real phone on a slow network.**
+- **A recording stopped in those first two seconds can come out empty.** The page then says "Nothing was recorded."

@@ -61,15 +61,23 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
   const source = useUI((s) => s.source);
   const errorKind = useUI((s) => s.errorKind);
   const backdrop = useUI((s) => s.backdrop);
+  const cameraOn = useUI((s) => s.cameraOn);
   useKnownPermission();
 
   if (status === "starting" && source === "camera") {
     return (
-      <section className="intro" aria-labelledby="intro-title" aria-live="polite">
-        <h1 id="intro-title" className="intro-title-small">
-          Waiting for the camera…
-        </h1>
-        <p>If your browser asks, choose Allow. The video stays in this tab: it isn’t uploaded or saved.</p>
+      <section className="intro" aria-labelledby="intro-title">
+        <div aria-live="polite">
+          <h1 id="intro-title" className="intro-title-small">
+            {cameraOn ? "Loading hand tracking…" : "Waiting for the camera…"}
+          </h1>
+          <p>
+            {cameraOn
+              ? "Your camera is on, and its video stays in this tab. Hand tracking is about a 10 MB download the first time."
+              : "If your browser asks, choose Allow. The video stays in this tab: it isn’t uploaded or saved."}
+          </p>
+        </div>
+        {cameraOn && <TrackerProgress />}
         <div className="intro-actions">
           <button type="button" className="button-text" onClick={onCancel}>
             Cancel
@@ -113,15 +121,32 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
       <EffectPicker />
       <Moves />
       <div className="intro-actions">
-        <button type="button" className="button-primary" onClick={onStartCamera} disabled={starting}>
+        <button type="button" className="button-primary" onClick={onStartCamera} disabled={starting} data-early="camera">
           Start camera
         </button>
-        <button type="button" className="button-text" onClick={onStartReplay} disabled={starting}>
+        <button type="button" className="button-text" onClick={onStartReplay} disabled={starting} data-early="demo">
           {starting ? "Loading the demo…" : "Try it without a camera"}
         </button>
       </div>
-      <p className="intro-aside">No video is uploaded or saved.</p>
+      <p className="intro-aside">
+        <span className="intro-privacy">No video is uploaded or saved.</span>
+        {/* Shown by the styles after a press that came too early (lib/early.ts). */}
+        <span className="intro-early" role="status">
+          Still loading. If it doesn’t start by itself, reload the page.
+        </span>
+      </p>
     </section>
+  );
+}
+
+/** Outside the live region above: a screen reader shouldn't read out every step. */
+function TrackerProgress() {
+  const percent = useUI((s) => s.trackerPercent);
+  return (
+    <div className="loading">
+      <progress max={100} value={percent} aria-label="Loading hand tracking" />
+      <span aria-hidden="true">{percent < 100 ? `${percent}%` : "Starting…"}</span>
+    </div>
   );
 }
 

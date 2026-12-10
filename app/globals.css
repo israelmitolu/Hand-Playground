@@ -212,6 +212,61 @@ button {
   margin: 0 0 1.25rem;
 }
 
+/* A press before the page was ready: answer it here, as there is no code to yet. */
+.intro-early,
+html[data-early] .intro-privacy {
+  display: none;
+}
+
+html[data-early] .intro-early {
+  display: inline;
+}
+
+html[data-early="camera"] button[data-early="camera"],
+html[data-early="demo"] button[data-early="demo"] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  max-width: 24rem;
+  margin: 0 0 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.loading span {
+  min-width: 5em;
+}
+
+.loading progress {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--ink);
+}
+
+.loading progress::-webkit-progress-bar {
+  background: var(--ink);
+}
+
+.loading progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--ground);
+}
+
+.loading progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--ground);
+}
+
 .intro-actions {
   display: flex;
   align-items: center;

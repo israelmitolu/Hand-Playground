@@ -16,6 +16,9 @@ interface UIState {
   /** The demo replay is playing behind the intro, not as the main view. */
   backdrop: boolean;
   errorKind: CameraErrorKind | null;
+  /** While starting with the camera: it is on, and how much of the tracker has arrived (whole percent). */
+  cameraOn: boolean;
+  trackerPercent: number;
   showSkeleton: boolean;
   effect: Effect;
   /** Show the view like a mirror (default), or as the camera sees it. */
@@ -34,6 +37,8 @@ interface UIState {
   /** Sets the status; also sets the error if one is given, else leaves it. */
   setStatus: (s: SessionStatus, errorKind?: CameraErrorKind | null) => void;
   setError: (e: CameraErrorKind | null) => void;
+  setCameraOn: (on: boolean) => void;
+  setTrackerPercent: (p: number) => void;
   setBackdrop: (b: boolean) => void;
   setSource: (s: SourceLabel) => void;
   setHandCount: (n: number) => void;
@@ -52,6 +57,8 @@ export const useUI = create<UIState>()((set) => ({
   source: null,
   backdrop: false,
   errorKind: null,
+  cameraOn: false,
+  trackerPercent: 0,
   // Particles are the main view from slice 3; the skeleton is a diagnostic layer.
   showSkeleton: false,
   effect: "rasengan",
@@ -65,6 +72,8 @@ export const useUI = create<UIState>()((set) => ({
   notice: null,
   setStatus: (status, errorKind) => set(errorKind === undefined ? { status } : { status, errorKind }),
   setError: (errorKind) => set({ errorKind }),
+  setCameraOn: (cameraOn) => set({ cameraOn }),
+  setTrackerPercent: (trackerPercent) => set({ trackerPercent }),
   setBackdrop: (backdrop) => set({ backdrop }),
   setSource: (source) => set({ source }),
   setHandCount: (handCount) => set({ handCount }),

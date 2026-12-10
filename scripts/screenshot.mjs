@@ -91,6 +91,46 @@ const SCENARIOS = [
       await page.getByText("Waiting for the camera").waitFor();
     },
   },
+  {
+    // The camera is on and the model never finishes arriving; Cancel must turn the camera off at once.
+    name: "loading-tracker",
+    url: "/",
+    init: `const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (c) => (window.__stream = await open(c));`,
+    steps: async (page) => {
+      const trackState = () => page.evaluate(() => window.__stream?.getTracks()[0].readyState);
+      await page.route("**/hand_landmarker.task", () => {});
+      const start = async () => {
+        await page.getByRole("button", { name: "Start camera" }).click();
+        await page.getByText("Loading hand tracking").waitFor();
+        await page.waitForFunction(() => document.querySelector("progress")?.value > 0, null, { timeout: 15000 });
+      };
+      await start();
+      if ((await trackState()) !== "live") throw new Error("the camera isn't on");
+      await page.getByRole("button", { name: "Cancel" }).click();
+      if ((await trackState()) !== "ended") throw new Error("Cancel left the camera on");
+      await page.waitForTimeout(500);
+      await start();
+      await page.waitForTimeout(1500);
+    },
+  },
+  {
+    // "Start camera" pressed before the page's code has arrived.
+    name: "early-click",
+    url: "/",
+    steps: async (page, vp) => {
+      let arrive;
+      const held = new Promise((r) => (arrive = r));
+      await page.route("**/_next/static/chunks/*.js", async (r) => (await held, r.continue()));
+      await page.goto(page.url(), { waitUntil: "commit" });
+      await page.getByRole("button", { name: "Start camera" }).click();
+      await page.getByText("Still loading.").waitFor({ timeout: 5000 });
+      await page.screenshot({ path: join(outDir, `early-click-held-${vp.name}.png`) });
+      arrive();
+      await page.getByRole("button", { name: "Stop camera" }).waitFor({ timeout: 30000 });
+      if (await page.evaluate(() => "early" in document.documentElement.dataset)) throw new Error("still marked as pressed early");
+    },
+  },
   { name: "error-denied", url: "/", init: failCamera("NotAllowedError"), steps: clickStart },
   {
     // The browser already knows the camera is blocked: shown on load, no click.
@@ -133,7 +173,8 @@ const SCENARIOS = [
       await page.getByRole("button", { name: "Start camera" }).click();
       await page.getByRole("button", { name: "Settings" }).click({ timeout: 30000 });
       await page.getByRole("button", { name: "Record hand data" }).click();
-      await page.waitForTimeout(2200);
+      // The tracker's first detections are slow: after 2 s there may be nothing to save yet.
+      await page.waitForTimeout(5000);
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         page.getByRole("button", { name: /Stop recording/ }).click(),

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Schibsted_Grotesk } from "next/font/google";
 import localFont from "next/font/local";
 import { BASE_PATH } from "@/lib/base";
+import { EARLY_SCRIPT } from "@/lib/early";
 import { WORLDS } from "@/lib/effects";
 import "./globals.css";
 
@@ -27,8 +28,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${display.variable}`}>
-      <body>{children}</body>
+    // The script below may set data-early on <html> before React sees it.
+    <html lang="en" className={`${sans.variable} ${display.variable}`} suppressHydrationWarning>
+      <body>
+        <script dangerouslySetInnerHTML={{ __html: EARLY_SCRIPT }} />
+        {children}
+      </body>
     </html>
   );
 }
