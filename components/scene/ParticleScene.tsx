@@ -23,8 +23,8 @@ const REDUCED_MOTION = 0.25;
 function frameInputs() {
   const ui = useUI.getState();
   return {
-    motion: ui.reducedMotion ? REDUCED_MOTION : 1,
-    opts: { burst: !ui.reducedMotion, mirrored: ui.mirrored },
+    motion: ui.reducedMotion ? (ui.backdrop ? 0 : REDUCED_MOTION) : 1,
+    opts: { burst: !ui.reducedMotion, mirrored: ui.mirrored, backdrop: ui.backdrop },
   };
 }
 

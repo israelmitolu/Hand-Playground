@@ -8,6 +8,10 @@ import type { HandSource } from "@/lib/hands/source";
 import { useUI, type SourceLabel } from "@/lib/store";
 
 const DEMO_URL = "/replays/demo.json";
+/** One big hand, for the homepage. */
+const INTRO_URL = "/replays/intro.json";
+/** Reduced motion: the homepage holds this moment (ms), an open hand. */
+const INTRO_STILL = 2000;
 
 /** Starts and stops sessions (camera or replay) and the recorder. UI calls these; nothing per-frame. */
 export function useSessionController(videoRef: RefObject<HTMLVideoElement | null>) {
@@ -77,7 +81,7 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
         rec && rec.source === "recorded" ? "file" : "synthetic",
         async () => {
           const { ReplaySource } = await import("@/lib/hands/replay");
-          const data = rec ?? parseRecording(await (await fetch(DEMO_URL)).json());
+          const data = rec ?? parseRecording(await (await fetch(backdrop ? INTRO_URL : DEMO_URL)).json());
           return new ReplaySource(data, { startAt, holdAt });
         },
         backdrop,
@@ -85,19 +89,14 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
     [begin],
   );
 
-  /** The demo behind the intro. If it fails, the intro simply stays static. */
-  const startBackdrop = useCallback(() => startReplay(undefined, 0, undefined, true), [startReplay]);
+  /** The hand on the homepage, frozen if `still`. If it fails, the page simply has no picture. */
+  const startBackdrop = useCallback(
+    (still = false) => startReplay(undefined, still ? INTRO_STILL : 0, still ? INTRO_STILL : undefined, true),
+    [startReplay],
+  );
 
-  /** "Try it without a camera": if the demo is already playing behind the intro, just bring it forward. */
-  const showDemo = useCallback(() => {
-    const ui = useUI.getState();
-    if (ui.backdrop && ui.status === "running" && ui.source === "synthetic") {
-      ui.setError(null);
-      ui.setBackdrop(false);
-      return;
-    }
-    return startReplay();
-  }, [startReplay]);
+  /** "Try it without a camera". */
+  const showDemo = useCallback(() => startReplay(), [startReplay]);
 
   /** Reads a recording the user picked. The file never leaves the browser. */
   const openFile = useCallback(

@@ -25,6 +25,8 @@ interface UIState {
   tierFixed: boolean;
   /** prefers-reduced-motion: calmer drift, no bursts. */
   reducedMotion: boolean;
+  /** Sound effects, while a session is running (never on the homepage). */
+  sound: boolean;
   handCount: number;
   recording: boolean;
   /** One-line message for the status area (recording saved, file rejected). */
@@ -40,6 +42,7 @@ interface UIState {
   toggleSkeleton: () => void;
   setEffect: (e: Effect) => void;
   toggleMirrored: () => void;
+  setSound: (on: boolean) => void;
   setTier: (t: Tier, fixed?: boolean) => void;
   setReducedMotion: (r: boolean) => void;
 }
@@ -56,6 +59,7 @@ export const useUI = create<UIState>()((set) => ({
   tier: "high",
   tierFixed: false,
   reducedMotion: false,
+  sound: true,
   handCount: 0,
   recording: false,
   notice: null,
@@ -69,6 +73,7 @@ export const useUI = create<UIState>()((set) => ({
   toggleSkeleton: () => set((s) => ({ showSkeleton: !s.showSkeleton })),
   setEffect: (effect) => set({ effect }),
   toggleMirrored: () => set((s) => ({ mirrored: !s.mirrored })),
+  setSound: (sound) => set({ sound }),
   setTier: (tier, fixed) => set((s) => ({ tier, tierFixed: fixed ?? s.tierFixed })),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
 }));

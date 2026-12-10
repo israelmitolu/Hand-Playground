@@ -6,7 +6,7 @@ import "./globals.css";
 const sans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Hand playground",
+  title: "Fistful: hold fire and lightning in your hand",
   description: "Anime-style hand effects from your webcam: Rasengan, fire, lightning. Hand tracking runs in your browser; no video is uploaded.",
 };
 

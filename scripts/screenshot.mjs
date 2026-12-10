@@ -62,12 +62,24 @@ const clickStart = async (page) => {
 const SCENARIOS = [
   { name: "intro", url: "/", steps: backdrop },
   {
+    // The fist, charged (the clip clenches from 4 s to 5.8 s).
+    name: "intro-fist",
+    url: "/",
+    steps: async (page) => {
+      await backdrop(page);
+      await page.waitForTimeout(2600);
+    },
+  },
+  {
     name: "intro-reduced-motion",
     url: "/",
     reducedMotion: "reduce",
     steps: async (page) => {
-      await page.waitForTimeout(2000);
-      if (await page.locator(".stage[data-backdrop=true]").count()) throw new Error("backdrop ran under reduced motion");
+      // The hand is there, but nothing on the page may move.
+      await backdrop(page);
+      const before = await page.screenshot();
+      await page.waitForTimeout(700);
+      if (!before.equals(await page.screenshot())) throw new Error("the homepage moved under reduced motion");
     },
   },
   {

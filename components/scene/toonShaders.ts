@@ -66,6 +66,7 @@ export const ORB_FRAG = /* glsl */ `
 ${COMMON}
 uniform float uForm;   // 0..1: how far the orb has formed
 uniform float uCharge; // 0..1: the fist's charge
+uniform float uFist;   // 0..1: gripped in a fist, so the body turns see-through
 uniform float uSpin;   // seconds of spin, accumulated faster while charging
 const float EXTENT = ${ORB_EXTENT.toFixed(2)};
 const vec3 DEEP = vec3(0.05, 0.26, 0.80);
@@ -108,11 +109,15 @@ void main() {
 
   // --- Wind blades: crescent arcs spiralling just outside the sphere.
   {
-    float s = fract(ang / 6.2831853 * 4.0 + r * 1.6 - t * 2.4);
+    // Distances from a blade's centre lines rather than fract() itself, whose
+    // wrap-around makes fwidth spike and scatters dots along the seam.
+    float s = ang / 6.2831853 * 4.0 + r * 1.6 - t * 2.4;
+    float wide = abs(fract(s + 0.42) - 0.5);
+    float lead = abs(fract(s + 0.47) - 0.5);
     float shell = 1.0 + 0.5 * uForm;
     float inR = band(r, 0.98) * (1.0 - band(r, shell));
-    float blade = (1.0 - band(s, 0.16)) * inR;
-    float bright = 1.0 - band(s, 0.06);
+    float blade = (1.0 - band(wide, 0.08)) * inR;
+    float bright = 1.0 - band(lead, 0.03);
     vec3 c = mix(MID, PALE, bright);
     col = mix(col, c, blade);
     alpha = max(alpha, blade * mix(0.55, 0.85, bright));
@@ -135,8 +140,9 @@ void main() {
     alpha = max(alpha, vis * (1.0 - front));
   }
 
-  // --- The sphere.
-  if (r < 1.05) {
+  // --- The sphere. Not skipped outside its radius: fwidth is undefined at the
+  // edge of a branch, which showed as a ring of dots just off the rim.
+  {
     float wob = 0.035 * sin(ang * 5.0 + td * 9.0);
     float rr = r + wob;
     float inside = 1.0 - band(rr, 1.0);
@@ -149,12 +155,18 @@ void main() {
     float d = swirl(n, vec3(0.25, 1.0, 0.3), 9.0, 3.0, 1.3);
     // Streaks thin out toward the limb, where the sphere turns away.
     d /= 0.35 + 0.65 * smoothstep(0.0, 0.45, n.z);
-    c = mix(c, PALE, 1.0 - band(d, 0.15));
+    float mark = 1.0 - band(d, 0.15);
+    c = mix(c, PALE, mark);
     c = mix(c, WHITE, 1.0 - band(d, 0.075));
-    c = mix(c, PALE, 1.0 - band(rr, 0.26 + 0.2 * uCharge + 0.04 * sin(t * 13.0)));
-    c = mix(c, WHITE, 1.0 - band(rr, 0.15 + 0.2 * uCharge + 0.03 * sin(t * 13.0)));
-    col = mix(col, c, inside);
-    alpha = max(alpha, inside);
+    // In a fist the core shrinks to a spark between the fingers, then grows with the charge.
+    float heart = mix(0.26, 0.08 + 0.24 * uCharge, uFist) + 0.04 * sin(t * 13.0);
+    float core = 1.0 - band(rr, heart);
+    c = mix(c, PALE, core);
+    c = mix(c, WHITE, 1.0 - band(rr, heart * 0.6));
+    // See-through where it is only body, so the fist inside shows.
+    float body = inside * mix(1.0, 0.42, uFist * (1.0 - max(mark, core)) * band(0.93, rr));
+    col = mix(col, c, max(inside * step(alpha, 0.0), body));
+    alpha = max(alpha, body);
   }
 
   col = mix(col, vec3(1.0), ringFront);

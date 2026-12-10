@@ -1,5 +1,6 @@
-// Generates public/replays/demo.json: a SYNTHETIC two-hand clip for developing
-// and testing without a camera. It is a kinematic toy, not tracking output:
+// Generates two SYNTHETIC clips: public/replays/demo.json (two hands, for
+// developing and testing without a camera) and public/replays/intro.json (one
+// big hand that holds, clenches and releases, for the homepage). It is a kinematic toy, not tracking output:
 // palm geometry is fixed, fingers bend at three joints, the thumb blends between
 // hand-placed keyframes, and Gaussian jitter imitates tracker noise. Depth (z)
 // is only roughly consistent. The file says "source": "synthetic" and carries
@@ -7,10 +8,7 @@
 //   node scripts/make-replay.mjs
 import { writeFileSync } from "node:fs";
 
-const W = 1280;
-const H = 720;
 const FPS = 30;
-const DURATION = 12; // s
 
 // Deterministic PRNG so the file is reproducible.
 let seed = 0x5eed1234;
@@ -39,6 +37,8 @@ const POSES = {
   open: { curl: [0.05, 0.05, 0.05, 0.08], spread: 1, thumb: { open: 1, fist: 0, pinch: 0 } },
   relaxed: { curl: [0.45, 0.45, 0.45, 0.45], spread: 0.4, thumb: { open: 0.65, fist: 0.35, pinch: 0 } },
   pinch: { curl: [0.6, 0.35, 0.38, 0.4], spread: 0.5, thumb: { open: 0, fist: 0, pinch: 1 } },
+  // Cupped round something the size of the palm.
+  hold: { curl: [0.12, 0.08, 0.1, 0.16], spread: 1.7, thumb: { open: 1, fist: 0, pinch: 0 } },
   fist: { curl: [1, 1, 1, 1], spread: 0, thumb: { open: 0, fist: 1, pinch: 0 } },
 };
 
@@ -104,7 +104,7 @@ function poseAt(keys, t) {
   return last ? POSES[last] : null;
 }
 
-const HANDS = [
+const DEMO_HANDS = [
   {
     h: "R",
     side: 1, // thumb toward +x in the (unmirrored) image
@@ -129,7 +129,7 @@ const HANDS = [
   },
 ];
 
-const ANNOTATIONS = [
+const DEMO_ANNOTATIONS = [
   { hand: "Right", from: 800, to: 2200, gesture: "open" },
   { hand: "Right", from: 2800, to: 4600, gesture: "pinch" },
   { hand: "Right", from: 5200, to: 6000, gesture: "open" },
@@ -148,51 +148,99 @@ function ramp(t, t0, t1) {
 }
 
 const r4 = (n) => Math.round(n * 1e4) / 1e4;
-const frames = [];
-for (let i = 0; i < FPS * DURATION; i++) {
-  const t = i / FPS;
-  const hands = [];
-  for (const hand of HANDS) {
-    const pose = poseAt(hand.keys, t);
-    if (!pose) continue;
-    const [cx, cy] = hand.center(t);
-    const P = 0.17 * H * (1 + 0.1 * Math.sin(t * 0.5)); // palm length in px; size changes to test scale invariance
-    const turn = hand.turn?.(t) ?? 0;
-    // In-plane tilt; a turned hand also leans its fingers toward the middle of the frame.
-    const a = 0.15 * Math.sin(t * 0.7 + (hand.side > 0 ? 0 : 2)) - hand.side * 1.15 * turn;
-    // Roll about the palm's long axis: across-the-palm turns into depth.
-    const roll = 1.35 * turn;
-    const vDir = [Math.sin(a), -Math.cos(a)];
-    const uDir = [hand.side * Math.cos(a), hand.side * Math.sin(a)];
-    // Wrist placed so the palm centre sits at (cx, cy).
-    const wx = cx * W - P * 0.5 * vDir[0];
-    const wy = cy * H - P * 0.5 * vDir[1];
-    const lm = handPoints(pose).flatMap(([u0, v, w0]) => {
-      const u = u0 * Math.cos(roll) - w0 * Math.sin(roll);
-      const w = u0 * Math.sin(roll) + w0 * Math.cos(roll);
-      const px = wx + P * (u * uDir[0] + v * vDir[0]);
-      const py = wy + P * (u * uDir[1] + v * vDir[1]);
-      return [
-        r4(px / W + gauss() * 0.0012),
-        r4(py / H + gauss() * 0.0012 * (W / H)),
-        r4((-P * w) / W + gauss() * 0.002),
-      ];
-    });
-    hands.push({ h: hand.h, s: 0.97, lm });
+
+/** Writes one clip. `jitter`: tracker-like noise, as a fraction of the frame width. */
+function writeClip({ file, W, H, duration, jitter, hands, annotations }) {
+  const frames = [];
+  for (let i = 0; i < FPS * duration; i++) {
+    const t = i / FPS;
+    const tracked = [];
+    for (const hand of hands) {
+      const pose = poseAt(hand.keys, t);
+      if (!pose) continue;
+      const [cx, cy] = hand.center(t);
+      const P = hand.palm(t) * H; // palm length in px
+      const turn = hand.turn?.(t) ?? 0;
+      // In-plane tilt; a turned hand also leans its fingers toward the middle of the frame.
+      const a = hand.tilt(t) - hand.side * 1.15 * turn;
+      // Roll about the palm's long axis: across-the-palm turns into depth.
+      const roll = 1.35 * turn;
+      const vDir = [Math.sin(a), -Math.cos(a)];
+      const uDir = [hand.side * Math.cos(a), hand.side * Math.sin(a)];
+      // Wrist placed so the palm centre sits at (cx, cy).
+      const wx = cx * W - P * 0.5 * vDir[0];
+      const wy = cy * H - P * 0.5 * vDir[1];
+      const lm = handPoints(pose).flatMap(([u0, v, w0]) => {
+        const u = u0 * Math.cos(roll) - w0 * Math.sin(roll);
+        const w = u0 * Math.sin(roll) + w0 * Math.cos(roll);
+        const px = wx + P * (u * uDir[0] + v * vDir[0]);
+        const py = wy + P * (u * uDir[1] + v * vDir[1]);
+        return [
+          r4(px / W + gauss() * jitter),
+          r4(py / H + gauss() * jitter * (W / H)),
+          r4((-P * w) / W + gauss() * jitter * (5 / 3)),
+        ];
+      });
+      tracked.push({ h: hand.h, s: 0.97, lm });
+    }
+    frames.push({ t: Math.round((i * 1000) / FPS * 10) / 10, hands: tracked });
   }
-  frames.push({ t: Math.round((i * 1000) / FPS * 10) / 10, hands });
+
+  const json = JSON.stringify({
+    format: "hand-playground/replay",
+    version: 1,
+    source: "synthetic",
+    createdAt: "2026-12-08T00:00:00.000Z",
+    width: W,
+    height: H,
+    annotations,
+    frames,
+  });
+  const out = new URL(`../public/replays/${file}`, import.meta.url);
+  writeFileSync(out, json);
+  console.log(`wrote ${out.pathname}: ${frames.length} frames, ${(json.length / 1024).toFixed(0)} KiB`);
 }
 
-const rec = {
-  format: "hand-playground/replay",
-  version: 1,
-  source: "synthetic",
-  createdAt: "2026-12-08T00:00:00.000Z",
-  width: W,
-  height: H,
-  annotations: ANNOTATIONS,
-  frames,
-};
-const out = new URL("../public/replays/demo.json", import.meta.url);
-writeFileSync(out, JSON.stringify(rec));
-console.log(`wrote ${out.pathname}: ${frames.length} frames, ${(JSON.stringify(rec).length / 1024).toFixed(0)} KiB`);
+// Size changes over the clip, to test scale invariance.
+const demoPalm = (t) => 0.17 * (1 + 0.1 * Math.sin(t * 0.5));
+writeClip({
+  file: "demo.json",
+  W: 1280,
+  H: 720,
+  duration: 12,
+  jitter: 0.0012,
+  hands: DEMO_HANDS.map((h) => ({ ...h, palm: demoPalm, tilt: (t) => 0.15 * Math.sin(t * 0.7 + (h.side > 0 ? 0 : 2)) })),
+  annotations: DEMO_ANNOTATIONS,
+});
+
+// Homepage: every motion repeats over the clip, so the loop has no seam.
+const LOOP = 9;
+const wave = (t, n, phase = 0) => Math.sin((t / LOOP) * 2 * Math.PI * n + phase);
+/** 1 while the fist is held and straining. */
+const clench = (t) => ramp(t, 3.9, 4.3) * (1 - ramp(t, 5.8, 5.95));
+writeClip({
+  file: "intro.json",
+  W: 900,
+  H: 900,
+  duration: LOOP,
+  jitter: 0,
+  hands: [
+    {
+      h: "R",
+      side: 1,
+      keys: [[0, "hold"], [3.8, "hold"], [4.15, "fist"], [5.8, "fist"], [5.95, "open"], [6.8, "open"], [7.6, "hold"], [9, "hold"]],
+      palm: () => 0.25,
+      // Leans back as it opens, like a throw.
+      tilt: (t) => 0.1 + 0.05 * wave(t, 2) - 0.14 * clench(t),
+      center: (t) => [
+        0.5 + 0.012 * wave(t, 1) + 0.004 * clench(t) * Math.sin(t * 60),
+        0.6 + 0.012 * wave(t, 3) + 0.035 * clench(t),
+      ],
+    },
+  ],
+  annotations: [
+    { hand: "Right", from: 300, to: 3700, gesture: "open" },
+    { hand: "Right", from: 4400, to: 5700, gesture: "fist" },
+    { hand: "Right", from: 6200, to: 8800, gesture: "open" },
+  ],
+});

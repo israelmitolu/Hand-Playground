@@ -3,9 +3,11 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import { TIER_ORDER, type Tier } from "@/lib/perf/quality";
+import { pauseAudio, startAudio } from "@/lib/sfx/context";
 import { EFFECTS, useUI, type Effect } from "@/lib/store";
 import { Controls } from "./Controls";
 import { CyanotypeFilter } from "./CyanotypeFilter";
+import { GloveOverlay } from "./GloveOverlay";
 import { Intro } from "./Intro";
 import { PerfHud } from "./PerfHud";
 import { SkeletonOverlay } from "./SkeletonOverlay";
@@ -15,6 +17,8 @@ import { useVideoFit } from "./useVideoFit";
 
 // three.js and R3F load only once a session is running, keeping them out of the first page load.
 const ParticleScene = dynamic(() => import("./scene/ParticleScene"), { ssr: false });
+
+const SOUND_KEY = "fistful-sound";
 
 export function Stage() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -46,12 +50,11 @@ export function Stage() {
   }, [startReplay]);
 
   // Whenever the intro is up (first visit, after Stop, after a camera error),
-  // the demo plays behind it. Not with reduced motion: the intro stays still.
+  // a demo hand plays beside it. With reduced motion it is a still picture.
   useEffect(() => {
     if (urlReplay.current || backdropFailed.current) return;
     if (status !== "idle" && status !== "error") return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    startBackdrop().catch(() => (backdropFailed.current = true));
+    startBackdrop(window.matchMedia("(prefers-reduced-motion: reduce)").matches).catch(() => (backdropFailed.current = true));
   }, [status, startBackdrop]);
 
   useEffect(() => {
@@ -62,12 +65,39 @@ export function Stage() {
     return () => mq.removeEventListener("change", apply);
   }, []);
 
+  // Sound may only start from a click or key press; any of them will do. It
+  // stops with the tab hidden, where the visuals that steer it stop too.
+  useEffect(() => {
+    if (localStorage.getItem(SOUND_KEY) === "off") useUI.getState().setSound(false);
+    const wake = () => {
+      if (useUI.getState().sound && !document.hidden) startAudio();
+    };
+    const onVisibility = () => (document.hidden ? pauseAudio() : wake());
+    const unsubscribe = useUI.subscribe((s, prev) => {
+      if (s.sound === prev.sound) return;
+      localStorage.setItem(SOUND_KEY, s.sound ? "on" : "off");
+      if (s.sound) wake();
+      else pauseAudio();
+    });
+    window.addEventListener("click", wake);
+    window.addEventListener("keydown", wake);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("click", wake);
+      window.removeEventListener("keydown", wake);
+      document.removeEventListener("visibilitychange", onVisibility);
+      pauseAudio();
+    };
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]")) return;
       if (e.key === "s" || e.key === "S") useUI.getState().toggleSkeleton();
       if (e.key === "m" || e.key === "M") useUI.getState().toggleMirrored();
+      if (e.key === "a" || e.key === "A") useUI.getState().setSound(!useUI.getState().sound);
       const effect = EFFECTS[Number(e.key) - 1];
       if (effect) useUI.getState().setEffect(effect);
     };
@@ -79,9 +109,9 @@ export function Stage() {
     <main ref={stageRef} className="stage" data-status={status} data-source={source ?? "none"} data-mirrored={mirrored} data-backdrop={backdrop}>
       <CyanotypeFilter />
       <video ref={videoRef} className="feed" playsInline muted aria-hidden="true" />
+      {status === "running" && source !== "camera" && <GloveOverlay />}
       {status === "running" && <ParticleScene />}
       <SkeletonOverlay videoRef={videoRef} />
-      {backdrop && <div className="scrim" aria-hidden="true" />}
       {status === "running" && !backdrop ? (
         <Controls
           onStop={ctl.stop}

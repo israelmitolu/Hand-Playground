@@ -6,6 +6,8 @@ import * as THREE from "three";
 import { readFrame } from "@/lib/hands/latest";
 import { HandForces, MAX_HANDS } from "@/lib/particles/handForces";
 import { sceneStats } from "@/lib/particles/stats";
+import { audioContext } from "@/lib/sfx/context";
+import { SoundEngine, type Levels, type SoundKind } from "@/lib/sfx/engine";
 import { useUI } from "@/lib/store";
 import { CHARGE_TUNING, FistCharge, OrbController, SHOCK_LIFE, type Blast } from "@/lib/vfx/handFx";
 import {
@@ -75,7 +77,9 @@ const u = (m: THREE.Mesh) => (m.material as THREE.ShaderMaterial).uniforms;
  * frames) and a short screen shake. Not with reduced motion.
  */
 function impact(strength = 1) {
-  if (useUI.getState().reducedMotion) return;
+  const ui = useUI.getState();
+  // Nor on the homepage: the copy and buttons shouldn't flash and jump.
+  if (ui.reducedMotion || ui.backdrop) return;
   const stage = document.querySelector<HTMLElement>(".stage");
   if (!stage) return;
   stage.dataset.impact = "true";
@@ -97,10 +101,26 @@ function impact(strength = 1) {
 function stepForces(forces: HandForces, delta: number, size: { width: number; height: number }) {
   const ui = useUI.getState();
   const dt = Math.min(delta, MAX_FRAME_DT);
-  forces.update(readFrame(), dt, size, { burst: !ui.reducedMotion, mirrored: ui.mirrored });
+  forces.update(readFrame(), dt, size, { burst: !ui.reducedMotion, mirrored: ui.mirrored, backdrop: ui.backdrop });
   sceneStats.bursts = forces.bursts;
-  return { dt, motion: ui.reducedMotion ? REDUCED_MOTION : 1 };
+  // With reduced motion the homepage is a still picture.
+  return { dt, motion: ui.reducedMotion ? (ui.backdrop ? 0 : REDUCED_MOTION) : 1 };
 }
+
+let engine: { ctx: AudioContext; sound: SoundEngine } | null = null;
+
+/** Drives the sound from the same values as the visuals. `released`: strength of an explosion this frame, else 0. */
+function playSound(kind: SoundKind, levels: Levels, released: number) {
+  const ctx = audioContext();
+  const ui = useUI.getState();
+  if (!ctx || !ui.sound || ui.backdrop || ctx.state !== "running") return engine?.sound.silence();
+  if (engine?.ctx !== ctx) engine = { ctx, sound: new SoundEngine(ctx) };
+  engine.sound.set(kind, levels);
+  if (released > 0) engine.sound.release(kind, released);
+}
+
+/** The stronger hand's value. */
+const strongest = (of: (h: number) => number) => Math.max(...Array.from({ length: MAX_HANDS }, (_, h) => of(h)));
 
 interface FrameState {
   size: { width: number; height: number };
@@ -116,6 +136,7 @@ abstract class Rig {
   }
   abstract frame(state: FrameState, delta: number): void;
   dispose() {
+    engine?.sound.silence();
     for (const m of this.meshes) {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
@@ -130,7 +151,7 @@ const chargeLines = (pal: Palette) => quad(CHARGE_FRAG, { uCharge: 0, uColA: pal
 
 function setCommon(m: THREE.Mesh, time: number, motion: number) {
   const un = u(m);
-  un.uTime!.value = time;
+  un.uTime!.value = motion === 0 ? 1 : time;
   un.uMotion!.value = motion;
   return un;
 }
@@ -172,6 +193,16 @@ function handState(f: HandForces, charge: FistCharge, h: number) {
   };
 }
 
+/** Sound levels for the fire and lightning effects: held in a palm or fist, charging, or fired from a pinch. */
+function heldLevels(f: HandForces, charge: FistCharge): Levels {
+  const present = (h: number) => f.state[h * 4]!;
+  return {
+    hold: strongest((h) => present(h) * Math.max(f.open[h]!, f.state[h * 4 + 2]!)),
+    charge: strongest((h) => charge.charge[h]!),
+    jet: strongest((h) => present(h) * f.state[h * 4 + 1]!),
+  };
+}
+
 const MAX_BLASTS = 3;
 
 /** Per hand: the orb and its charge lines. Then per explosion: a burst and a shockwave. */
@@ -183,7 +214,7 @@ class OrbRig extends Rig {
   constructor() {
     super([
       ...Array.from({ length: MAX_HANDS }, () => [
-        quad(ORB_FRAG, { uForm: 0, uCharge: 0, uSpin: 0 }, 2),
+        quad(ORB_FRAG, { uForm: 0, uCharge: 0, uFist: 0, uSpin: 0 }, 2),
         chargeLines(PALETTES.orb),
       ]).flat(),
       ...Array.from({ length: MAX_BLASTS }, () => [quad(ORB_BURST_FRAG, { uAge: 0 }, 4), shock(PALETTES.orb)]).flat(),
@@ -194,7 +225,10 @@ class OrbRig extends Rig {
     const { orb, meshes, forces, spin } = this;
     const { fist } = orb;
     const { dt, motion } = stepForces(forces, delta, state.size);
-    if (orb.update(forces, dt)) impact(0.8 + 0.4 * (fist.blasts.at(-1)?.strength ?? 1));
+    const strength = orb.update(forces, dt) ? (fist.blasts.at(-1)?.strength ?? 1) : 0;
+    if (strength) impact(0.8 + 0.4 * strength);
+    const pinch = (h: number) => forces.state[h * 4 + 1]! * orb.form[h]!;
+    playSound("rasengan", { hold: strongest((h) => orb.form[h]!), charge: strongest((h) => fist.charge[h]!), jet: 0.6 * strongest(pinch) }, strength);
     sceneStats.releases = fist.releases;
     const time = state.clock.elapsedTime;
 
@@ -209,6 +243,7 @@ class OrbRig extends Rig {
       const un = setCommon(m, time, motion);
       un.uForm!.value = orb.form[h]!;
       un.uCharge!.value = charge;
+      un.uFist!.value = forces.state[h * 4 + 2]!;
       un.uSpin!.value = spin[h]!;
       // Charging: lines spiral into the fist.
       const lines = meshes[h * ORB_PER_HAND + 1]!;
@@ -241,7 +276,7 @@ const FIRE_PER_HAND = 5;
 
 class FireRig extends Rig {
   private readonly charge = new FistCharge();
-  constructor(blue: boolean) {
+  constructor(private readonly blue: boolean) {
     const pal = blue ? PALETTES.blue : PALETTES.fire;
     const flame = (order: number, swirl = 0) => quad(FLAME_FRAG, { uIntensity: 0, uHot: 0, uSwirl: swirl }, order, "bottom");
     super([
@@ -264,7 +299,9 @@ class FireRig extends Rig {
   frame(state: FrameState, delta: number) {
     const { charge, meshes, forces } = this;
     const { dt, motion } = stepForces(forces, delta, state.size);
-    if (charge.update(forces, dt)) impact(0.8 + 0.4 * (charge.blasts.at(-1)?.strength ?? 1));
+    const strength = charge.update(forces, dt) ? (charge.blasts.at(-1)?.strength ?? 1) : 0;
+    if (strength) impact(0.8 + 0.4 * strength);
+    playSound(this.blue ? "bluefire" : "fire", heldLevels(forces, charge), strength);
     sceneStats.releases = charge.releases;
     const time = state.clock.elapsedTime;
     const set = (m: THREE.Mesh, intensity: number) => {
@@ -353,7 +390,9 @@ class LightningRig extends Rig {
   frame(state: FrameState, delta: number) {
     const { charge, meshes, forces } = this;
     const { dt, motion } = stepForces(forces, delta, state.size);
-    if (charge.update(forces, dt)) impact(0.8 + 0.4 * (charge.blasts.at(-1)?.strength ?? 1));
+    const strength = charge.update(forces, dt) ? (charge.blasts.at(-1)?.strength ?? 1) : 0;
+    if (strength) impact(0.8 + 0.4 * strength);
+    playSound("lightning", heldLevels(forces, charge), strength);
     sceneStats.releases = charge.releases;
     const time = state.clock.elapsedTime;
     const set = (m: THREE.Mesh, intensity: number) => {

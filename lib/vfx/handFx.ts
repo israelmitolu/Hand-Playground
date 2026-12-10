@@ -131,7 +131,7 @@ export class OrbController {
       this.form[h] = form;
       // Grows fast at first: a small orb appears at once, then swells.
       const grow = 1 - (1 - form) * (1 - form);
-      const squeeze = 1 + fist * (1.1 * this.fist.charge[h]! - 0.3);
+      const squeeze = 1 + fist * (this.fist.charge[h]! - 0.3);
       this.radius[h] = f.size[h]! * 0.6 * grow * (1 - 0.45 * pinch) * squeeze;
     }
     return exploded;

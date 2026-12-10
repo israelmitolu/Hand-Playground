@@ -4,6 +4,7 @@ import { HandPipeline } from "@/lib/hands/pipeline";
 import { decodeFrame, encodeFrame, parseRecording, Recorder, RecordingError } from "@/lib/hands/recording";
 import type { Gesture } from "@/lib/hands/types";
 import demo from "@/public/replays/demo.json";
+import intro from "@/public/replays/intro.json";
 
 describe("recording format", () => {
   it("accepts the demo fixture and says it is synthetic", () => {
@@ -156,5 +157,25 @@ describe("pipeline under stalls", () => {
     const back = p.process(decodeFrame(both, rec.width, rec.height, 200));
     const left = back.hands.find((h) => h.handedness === "Left")!;
     expect(left.gesture).toBe("none"); // fresh slot: gesture must be re-confirmed
+  });
+});
+
+describe("the homepage clip", () => {
+  const rec = parseRecording(intro);
+
+  it("reads as the gestures it shows, so the real effects run on it", () => {
+    const p = new HandPipeline();
+    const out = rec.frames.map((f) => p.process(decodeFrame(f, rec.width, rec.height)));
+    for (const a of rec.annotations ?? []) {
+      const span = out.filter((f) => f.t >= a.from + GESTURE_THRESHOLDS.dwellMs + 60 && f.t <= a.to);
+      expect(span.length).toBeGreaterThan(10);
+      expect(new Set(span.map((f) => f.hands[0]?.gesture))).toEqual(new Set([a.gesture]));
+    }
+  });
+
+  it("loops without a jump", () => {
+    const first = rec.frames[0]!.hands[0]!.lm;
+    const last = rec.frames.at(-1)!.hands[0]!.lm;
+    first.forEach((v, i) => expect(Math.abs(v - last[i]!)).toBeLessThan(0.01));
   });
 });

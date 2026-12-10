@@ -140,8 +140,10 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
   const starting = status === "starting" && !backdrop;
   return (
     <section className="intro" aria-labelledby="intro-title">
-      <h1 id="intro-title">Conjure with your hands.</h1>
-      <p>Hold a hand up to your camera. Tracking runs in this tab, and no video is uploaded or saved.</p>
+      <h1 id="intro-title" className="wordmark">
+        Fistful
+      </h1>
+      <p className="intro-lead">Catch fire, lightning or a Rasengan in your hand. Squeeze it, then let it go.</p>
       <dl className="gestures" aria-label="Gestures">
         {GUIDES[effect].map(([name, what, calm]) => (
           <div key={name}>
@@ -158,6 +160,7 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
           {starting ? "Loading the demo…" : "Try it without a camera"}
         </button>
       </div>
+      <p className="intro-aside">It uses your webcam. No video is uploaded or saved. There’s sound, too.</p>
     </section>
   );
 }

@@ -23,7 +23,7 @@ loading.
 **Capture**
 - [ ] Record at 1920×1080, 60 fps (OBS: Display or Window Capture, CQP/CRF around 18, keyframe every 2 s).
 - [ ] Do a 10-second test take and play it back at full screen. Check that lightning edges aren't smeared into blocks; if they are, raise the bitrate.
-- [ ] Record without sound, or with room tone only. Add music in the edit.
+- [ ] Capture the browser's own audio: the effects have sound (toggle with A). Mute notifications first, and keep any music in the edit low enough that the charge and the explosion still lead.
 
 ## Shot list (hero take, about 45 s)
 

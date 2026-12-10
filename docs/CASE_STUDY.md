@@ -783,3 +783,53 @@ The site is live on Vercel and works on a phone, according to my first real-devi
 - **The new Rasengan has only been seen on the synthetic hands.**
 - **At full charge it is about twice the size of the fist,** so it hides the hand completely.
 - **It has no sideways-palm pose;** the other three hold their flame or ball on top of the hand.
+
+## Slice 7: a name, a glove and sound
+
+I wasn't sure about "Conjure with your hands", and wanted a graphic on the homepage and sound effects.
+
+### What shipped
+
+- **The name is Fistful.** "Conjure with your hands" could sit on any gesture demo. The signature move here is holding a fistful of something and letting it go, so the name is the instruction.
+- **A cartoon glove on the homepage** (`lib/glove/draw.ts`). It is drawn on a 2D canvas from the same 21 landmarks the tracker produces: tapered limbs and a hull for the palm, in flat light, shade and outline. The real effect shaders run on top of it.
+  - The homepage has its own 9 s clip (`intro.json`): one big hand holds, clenches, charges and releases, then loops.
+  - The glove also appears in the demo and over opened recordings, which used to show effects floating in empty space.
+- **The homepage layout gives the hand its own space:** right of the copy on wide screens, above it on phones. This fixes "the demo passes behind the headline", carried over since slice 3c.
+- **Sound, synthesised with Web Audio** (`lib/sfx/`). Filtered noise and oscillators follow the same hold, charge and release values as the visuals. There are no audio files.
+  - Rasengan: a whirl that spins up. Fire: rumble and embers. Lightning: buzz and sparks, then a crack and thunder. Particles has none.
+  - A Sound toggle (A) is in the controls, and the choice is remembered. The homepage is always silent.
+- **The charged Rasengan is see-through,** so the fist inside shows. It also swells to 1.7× instead of 1.8×.
+
+### Decisions
+
+- **Draw the graphic from landmarks rather than illustrate it.** It can't drift out of step with the effects, it demonstrates the product, and it costs 30 KB of gzipped clip data instead of a video.
+- **A glove, not a hand:** it needs no skin tone, and the cuff gives it a clean end without an arm running off the page.
+- **Sound is on by default, but only after Start or the demo is pressed,** and the homepage says there is sound.
+- **No flash or shake on the homepage.** The copy and buttons shouldn't jump every nine seconds.
+- **With reduced motion the homepage is now a still picture** of the glove holding the effect. It used to be empty. The screenshot suite checks that two frames 0.7 s apart are identical.
+
+### Alternatives rejected
+
+- **A static illustration or a looping video:** heavier, and separate from what the site does.
+- **Recorded or stock sound effects:** they would need licences and downloads, and couldn't follow a charge of any length.
+
+### What failed or surprised me
+
+1. **The still homepage moved for two seconds.** Holding a clip at 2 s played it up to 2 s first. The new check caught it.
+2. **A ring of dots just off the Rasengan's rim, there since slice 3c.** The shader skipped the sphere outside its radius, and `fwidth` is undefined at the edge of a branch. Removing the skip fixed it.
+3. **The compressor didn't stop explosions clipping.** Its attack let the first milliseconds through, with lightning peaking at 1.28. A soft clip after it caps the output below 1.
+
+### Measured
+
+- **Sound level** (offline render, RMS): idle is silent; held −31 to −25 dB; fully charged −21 to −17 dB, both before the soft clip was added; explosion −11 dB, peaking at 0.95 or less, after it.
+- **Sound in the built site** (headless): nothing on the homepage, sound in the demo for four effects, silence for Particles and after stopping, suspended when toggled off.
+- **Frame rate** (Intel UHD 630, headless): 56–60 fps in 31 of the 32 shots that report it; the other read 50.
+- **Screenshots:** all 27 scenarios pass at both widths (one added, `intro-fist`). **Tests:** 56 pass (8 new).
+- **Bundle:** initial JS 186.6 KiB gzip (+1.7); scene chunk 294.1 KiB gzip (+2.2).
+
+### What looks off
+
+- **The sound has been measured, not heard,** so the character and balance need an ear.
+- **The glove's fist tucks the thumb behind the fingers** rather than across them.
+- **On short phones** the glove gets small and may touch the name.
+- **The charged flame still covers the fist.** Only the Rasengan is see-through.

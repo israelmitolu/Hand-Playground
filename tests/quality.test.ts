@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { QualityGovernor, type Tier } from "@/lib/perf/quality";
-import { fitTransform, toBox } from "@/lib/hands/mapping";
+import { fitTransform, stageFit, toBox } from "@/lib/hands/mapping";
 
 /** Runs `seconds` of frames at `fps`; returns each tier change with the time it happened. */
 function run(g: QualityGovernor, seconds: number, fps: number | ((tier: Tier) => number), start = 0) {
@@ -74,5 +74,22 @@ describe("mirrored mapping", () => {
     expect(b.y).toBeCloseTo(a.y);
     // The centre stays put.
     expect(toBox(0.5, 0.5, mirror).x).toBeCloseTo(720);
+  });
+});
+
+describe("stageFit", () => {
+  const spot = (w: number, h: number, backdrop: boolean) => {
+    const t = stageFit(900, 900, w, h, true, backdrop);
+    return toBox(0.5, 0.5, t);
+  };
+
+  it("centres the picture, except on the homepage, where it stays clear of the copy", () => {
+    expect(spot(1440, 900, false)).toEqual({ x: 720, y: 450 });
+    const wide = spot(1440, 900, true);
+    expect(wide.x).toBeGreaterThan(1440 * 0.6);
+    expect(wide.y).toBe(450);
+    const phone = spot(390, 844, true);
+    expect(phone.x).toBeCloseTo(195);
+    expect(phone.y).toBeLessThan(844 * 0.25);
   });
 });

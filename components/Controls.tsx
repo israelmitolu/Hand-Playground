@@ -5,7 +5,7 @@ import { EFFECTS, useUI, type Effect, type SourceLabel } from "@/lib/store";
 
 const SOURCE_TEXT: Record<Exclude<SourceLabel, null>, string> = {
   camera: "Camera",
-  synthetic: "Demo replay (synthetic hands)",
+  synthetic: "Demo (animated hands)",
   file: "Your recording",
 };
 
@@ -40,6 +40,8 @@ export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: 
   const setEffect = useUI((s) => s.setEffect);
   const mirrored = useUI((s) => s.mirrored);
   const toggleMirrored = useUI((s) => s.toggleMirrored);
+  const sound = useUI((s) => s.sound);
+  const setSound = useUI((s) => s.setSound);
   const fileRef = useRef<HTMLInputElement>(null);
   const live = source === "camera";
 
@@ -69,6 +71,9 @@ export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: 
         </button>
         <button type="button" className="button-text" aria-pressed={mirrored} onClick={toggleMirrored}>
           Mirror <kbd>M</kbd>
+        </button>
+        <button type="button" className="button-text" aria-pressed={sound} onClick={() => setSound(!sound)}>
+          Sound <kbd>A</kbd>
         </button>
         {live ? (
           <button type="button" className="button-text" data-recording={recording} onClick={onToggleRecording}>
