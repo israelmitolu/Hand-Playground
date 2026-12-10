@@ -8,6 +8,8 @@ export const MAX_HANDS = 2;
 export const FORCE_TUNING = {
   /** Time constant for pinch/fist strength to ease in and out. */
   gestureEase: 0.08,
+  /** Time constant for fingertip speed: frames arrive slower than they are drawn, so raw speed stutters. */
+  speedEase: 0.05,
   /** Time constant for a hand's influence to fade when it appears or leaves. */
   presenceEase: 0.25,
   /** Outward speed given to a hand's particles on an open-palm burst (world units/s). */
@@ -75,6 +77,8 @@ export function worldUnit(v: Viewport): number {
 export class HandForces {
   /** 2 hands × 5 fingertips, xy in world units. */
   readonly tips = new Float32Array(MAX_HANDS * 5 * 2);
+  /** The same points' speed, eased, world units per second. 0 when the hand is away. */
+  readonly tipVel = new Float32Array(MAX_HANDS * 5 * 2);
   readonly pinchPoint = new Float32Array(MAX_HANDS * 2);
   readonly palm = new Float32Array(MAX_HANDS * 2);
   /** Per hand: presence 0..1, pinch 0..1, fist 0..1, spring scale 0..1. */
@@ -120,13 +124,16 @@ export class HandForces {
     for (const h of frame.hands) if (h.slot < MAX_HANDS) bySlot[h.slot] = h;
 
     this.burst.fill(0);
-    this.seen.fill(0);
     for (let s = 0; s < MAX_HANDS; s++) {
       const hand = bySlot[s];
       const o = s * 4;
       const present = hand ? 1 : 0;
       this.state[o] = this.state[o]! + (present - this.state[o]!) * ease(T.presenceEase);
       this.sinceBurst[s] = this.sinceBurst[s]! + dt;
+
+      const wasSeen = this.seen[s] === 1;
+      this.seen[s] = 0;
+      if (!hand) this.tipVel.fill(0, s * 10, s * 10 + 10);
 
       if (hand) {
         // Positions are only updated while the hand is seen; when it leaves,
@@ -135,8 +142,14 @@ export class HandForces {
           const lm = hand.landmarks[idx];
           if (!lm) return;
           const [x, y] = toWorld(lm.x, lm.y);
-          this.tips[(s * 5 + f) * 2] = x;
-          this.tips[(s * 5 + f) * 2 + 1] = y;
+          const i = (s * 5 + f) * 2;
+          if (wasSeen && dt > 0) {
+            const k = ease(T.speedEase);
+            this.tipVel[i] = this.tipVel[i]! + ((x - this.tips[i]!) / dt - this.tipVel[i]!) * k;
+            this.tipVel[i + 1] = this.tipVel[i + 1]! + ((y - this.tips[i + 1]!) / dt - this.tipVel[i + 1]!) * k;
+          }
+          this.tips[i] = x;
+          this.tips[i + 1] = y;
         });
         const thumb = hand.landmarks[LM.THUMB_TIP];
         const index = hand.landmarks[LM.INDEX_TIP];

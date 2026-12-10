@@ -69,6 +69,7 @@ export class ParticleSim {
       uHand: { value: v4(MAX_HANDS) },
       uCharge: { value: v4(MAX_HANDS) },
       uPalm: { value: v2(MAX_HANDS) },
+      uTips: { value: v4(MAX_HANDS * 5) },
     };
     Object.assign(this.velVar.material.uniforms, {
       ...hands,
@@ -134,6 +135,10 @@ export class ParticleSim {
       (u.uCharge!.value as THREE.Vector4[])[h]!.set(input.charge[h]!, input.kick[h]!, input.since[h]!, forces.open[h]!);
       (u.uPinch!.value as THREE.Vector2[])[h]!.set(forces.pinchPoint[h * 2]!, forces.pinchPoint[h * 2 + 1]!);
       (u.uPalm!.value as THREE.Vector2[])[h]!.set(forces.palm[h * 2]!, forces.palm[h * 2 + 1]!);
+    }
+    for (let i = 0; i < MAX_HANDS * 5; i++) {
+      const { tips, tipVel } = forces;
+      (u.uTips!.value as THREE.Vector4[])[i]!.set(tips[i * 2]!, tips[i * 2 + 1]!, tipVel[i * 2]!, tipVel[i * 2 + 1]!);
     }
     this.gpu.compute();
     this.material.uniforms.tPos!.value = this.gpu.getCurrentRenderTarget(this.posVar).texture;

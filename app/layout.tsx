@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: WORLDS.rasengan.ground,
+  themeColor: WORLDS.rasengan.disc,
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

@@ -21,7 +21,7 @@ html,
 body {
   margin: 0;
   height: 100%;
-  background: #ff8a1f; /* the first effect's ground, until the stage is there */
+  background: #101b52; /* the first effect's stage, until it is there */
   font-family: var(--font);
   font-size: var(--step-0);
   line-height: 1.45;
@@ -49,14 +49,9 @@ button {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  color: var(--ink);
-  background: var(--ground);
-  transition: background-color var(--swap);
-}
-
-.stage[data-view="play"] {
   color: var(--paper);
   background: var(--disc);
+  transition: background-color var(--swap);
 }
 
 .feed,
@@ -114,23 +109,19 @@ button {
 }
 
 .poster-lines {
-  fill: var(--tone);
+  fill: var(--ground);
+  opacity: 0.1;
   transition: fill var(--swap);
 }
 
 .poster-disc {
-  fill: var(--disc);
+  fill: color-mix(in srgb, var(--disc) 62%, var(--ink));
   transition: fill var(--swap);
 }
 
 .stage[data-view="play"] .poster {
   --r: 34vmin;
   top: 50%;
-  opacity: 0.09;
-}
-
-.stage[data-view="play"] .poster-lines {
-  fill: var(--ground);
 }
 
 .stage[data-view="play"] .poster-disc {
@@ -167,18 +158,7 @@ button {
   max-width: 34rem;
 }
 
-/* Clears the focus lines from behind the small text. */
-.intro::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 5rem -4rem -3rem -6rem;
-  background: var(--ground);
-  mask: radial-gradient(closest-side, #000 60%, transparent);
-  transition: background-color var(--swap);
-}
-
-/* The name, cut out like a sticker: paper letters, one thick ink line round them. */
+/* The name, cut out like a sticker: paper letters, one thick bright line round them. */
 .wordmark {
   margin: 0 0 0.3em;
   font-family: var(--display);
@@ -187,7 +167,7 @@ button {
   line-height: 0.94;
   letter-spacing: -0.02em;
   color: var(--paper);
-  -webkit-text-stroke: 0.15em var(--ink);
+  -webkit-text-stroke: 0.15em var(--ground);
   paint-order: stroke fill;
 }
 
@@ -269,18 +249,19 @@ button {
 .button-primary {
   border-radius: 999px;
   padding: 0.875rem 1.1875rem;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--ground);
+  color: var(--ink);
   font-weight: 700;
   line-height: 1.2;
+  transition: background-color var(--swap);
 }
 
 .button-primary:hover {
-  background: color-mix(in srgb, var(--ink) 82%, var(--paper));
+  background: color-mix(in srgb, var(--ground) 80%, var(--paper));
 }
 
 .button-primary:focus-visible {
-  outline-color: var(--ink);
+  outline-color: var(--paper);
 }
 
 .button-text {

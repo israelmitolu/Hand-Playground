@@ -13,7 +13,7 @@ pnpm dev            # http://localhost:3000
 ```
 
 Effects: Rasengan, Fire, Blue fire, Chidori and Particles (keys 1–5). The first
-four are cel-shaded; Particles is a galaxy of 65,536 stars simulated on the GPU.
+four are cel-shaded; Particles is up to 16,384 stars, simulated on the GPU, that cling to your fingertips.
 In all of them, hold a fist to charge and open it to let go. In Fire, Blue fire
 and Chidori, turn your palm sideways to hold the flame (or ball of lightning) on
 it. S toggles the hand skeleton, M the mirrored view, A the sound (off until you

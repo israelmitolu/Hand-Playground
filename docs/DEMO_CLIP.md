@@ -40,7 +40,7 @@ Practise each move a few times first. Charging takes about a second of holding a
    - Spread your fingers: arcs jump between the fingertips.
    - Pinch: a forked bolt.
    - Charge with a fist and burst.
-5. **Particles (36–45 s).** Press 5. Open palm: the galaxy. Fist for 1–2 s, then open, and keep your hand still while it all gets pulled back in (about 2.5 s).
+5. **Particles (36–45 s).** Press 5. Wave your fingers: the stars follow. Fist for 1–2 s, then open, and keep your hand still while it all gets pulled back in (about 2.5 s).
 6. **End card.** Hold on the empty scene, then cut to a title card with the caption and URL.
 
 ## Extra takes for the case study page

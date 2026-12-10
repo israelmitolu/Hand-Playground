@@ -15,9 +15,9 @@ export interface TierSettings {
 }
 
 export const TIERS: Record<Tier, TierSettings> = {
-  high: { side: 256, dpr: 2, bloom: true },
-  medium: { side: 192, dpr: 1.5, bloom: true },
-  low: { side: 128, dpr: 1, bloom: false },
+  high: { side: 128, dpr: 2, bloom: true },
+  medium: { side: 96, dpr: 1.5, bloom: true },
+  low: { side: 64, dpr: 1, bloom: false },
 };
 
 export const QUALITY_TUNING = {

@@ -1,6 +1,6 @@
 // Screenshots every scenario at 390px and 1440px against the static export
 // (out/), served with vercel.json's headers, so the CSP and camera policy are live.
-// A Content Security Policy violation fails the scenario.
+// A Content Security Policy violation or a shader error fails the scenario.
 //   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect rasengan|fire|bluefire|chidori|light]
 // Uses Chromium's fake camera (a synthetic test pattern, no hand in it).
 // WebGL runs on this machine's GPU through ANGLE's OpenGL backend; the GPU in
@@ -327,9 +327,12 @@ try {
       const page = await ctx.newPage();
       const problems = [];
       let cspViolation = false;
+      let shaderError = false;
       page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
       page.on("console", (m) => {
         if (m.type() === "error" || m.type() === "warning") problems.push(`${m.type()}: ${m.text()}`);
+        // A shader that doesn't compile leaves its effect invisible, and everything else fine.
+        if (/Shader Error|program not valid/i.test(m.text())) shaderError = true;
         // MediaPipe posts usage stats to Google (no frames); the CSP blocks that on
         // purpose. Any other violation means the policy broke something.
         if (/Content Security Policy/i.test(m.text()) && !m.text().includes(TELEMETRY_HOST)) cspViolation = true;
@@ -346,6 +349,10 @@ try {
       } catch (e) {
         failed = true;
         console.log(`✗ ${sc.name} @ ${vp.name}: ${e.message.split("\n")[0]}`);
+      }
+      if (shaderError) {
+        failed = true;
+        console.log(`✗ ${sc.name} @ ${vp.name}: a shader didn't compile`);
       }
       if (cspViolation) {
         failed = true;

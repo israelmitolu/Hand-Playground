@@ -87,9 +87,9 @@ class StarRig extends Rig {
 }
 
 /**
- * Particles: a galaxy turns in an open palm, a pinch draws it into a comet, and
- * a fist crushes it to a point until the hand opens and it goes off across the
- * whole screen.
+ * Particles: a cluster of stars circles each fingertip, a pinch brings them
+ * together, and a fist winds them into a ring until the hand opens and they go
+ * off across the whole screen, then come back to the fingers.
  */
 export function StarField({ side, onError }: { side: number; onError: (detail: string) => void }) {
   const gl = useThree((s) => s.gl);

@@ -12,16 +12,16 @@ export interface Move {
 }
 
 /**
- * Each effect is a small colour world. The page is a bright flat ground with
- * ink on it; the hand is in front of a dark disc, where light can glow.
+ * Each effect is a small colour world: a dark stage, where light can glow, and
+ * one bright colour for whatever is switched on or wants pressing.
  */
 export interface World {
   name: string;
-  /** The page, and whatever is switched on. */
+  /** The bright colour: buttons, the title's outline, the glove's cuff. Ink is readable on it. */
   ground: string;
-  /** Focus lines on the ground: a step darker. */
+  /** The same, a step darker: the cuff's shaded side. */
   tone: string;
-  /** The disc, the camera picture's shadows, and the stage once playing. */
+  /** The stage, and the camera picture's shadows. */
   disc: string;
   /** The glove's shaded side. */
   shade: string;
@@ -93,12 +93,12 @@ export const WORLDS: Record<Effect, World> = {
     disc: "#150a36",
     shade: "#a79be6",
     moves: [
-      { gesture: "Open your hand", does: "Spin up a galaxy." },
-      { gesture: "Pinch", does: "Draw it into a comet." },
+      { gesture: "Open your hand", does: "Wear stars on your fingertips." },
+      { gesture: "Pinch", does: "Bring them together." },
       {
         gesture: "Fist, then open",
-        does: "Crush it, then blow it wide.",
-        calm: "Crush it, then let it spread.",
+        does: "Wind them up, then let fly.",
+        calm: "Wind them up, then let go.",
       },
     ],
   },

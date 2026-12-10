@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HandPipeline } from "@/lib/hands/pipeline";
 import { decodeFrame, parseRecording } from "@/lib/hands/recording";
 import { HandForces, palmSideways, worldUnit } from "@/lib/particles/handForces";
+import type { ProcessedFrame } from "@/lib/hands/types";
 import demo from "@/public/replays/demo.json";
 
 const rec = parseRecording(demo);
@@ -107,5 +108,28 @@ describe("palmSideways", () => {
     const v = palmSideways(palm(60 * deg), 1000, 1000);
     expect(v).toBeGreaterThan(0.1);
     expect(v).toBeLessThan(0.9);
+  });
+});
+
+describe("fingertip speed", () => {
+  const pipeline = new HandPipeline();
+  const base = rec.frames.slice(0, 10).map((f) => pipeline.process(decodeFrame(f, rec.width, rec.height))).at(-1)!;
+  const frameAt = (dx: number, hands = true): ProcessedFrame => ({
+    ...base,
+    hands: hands ? base.hands.map((h) => ({ ...h, landmarks: h.landmarks.map((p) => ({ ...p, x: p.x + dx })) })) : [],
+  });
+  it("follows a steady movement, and is zero when the hand first appears or is gone", () => {
+    const forces = new HandForces();
+    const view = { width: 1000, height: 1000 };
+    forces.update(frameAt(0), 1 / 60, view);
+    expect(forces.tipVel.every((v) => v === 0)).toBe(true);
+    let before = 0;
+    for (let i = 1; i <= 60; i++) {
+      before = forces.tips[0]!;
+      forces.update(frameAt(i * 0.001), 1 / 60, view);
+    }
+    expect(forces.tipVel[0]).toBeCloseTo((forces.tips[0]! - before) * 60, 2);
+    forces.update(frameAt(0, false), 1 / 60, view);
+    expect(forces.tipVel.every((v) => v === 0)).toBe(true);
   });
 });

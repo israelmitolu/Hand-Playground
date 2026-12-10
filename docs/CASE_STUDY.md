@@ -886,3 +886,38 @@ My notes after slice 7: the page looked bland, the controls looked plain, I wasn
 - **The particle galaxy looks paler on the homepage,** where its arms leave the dark disc for the violet page.
 - **The Chidori's core hides the fist at full charge,** as in the show.
 - **A particle pinch is hard to see on the white glove.** It should stand out more on a real hand.
+
+## Slice 9: stars back on the fingers, and a dark homepage
+
+My notes after slice 8: the fonts and interface are very good now, but there were too many particles, they no longer stayed on my fingers, and I wasn't sure about the very colourful homepage.
+
+### What shipped
+
+- **Particles cling to the fingertips again.** Each star belongs to one finger: most sit in a small bright cluster, the rest circle it on a tilted orbit. A pinch brings all five clusters together. The ring round a fist and the full-screen release are kept, and afterwards the stars fly back to the fingers.
+- **A quarter as many:** 16,384 at most, down from 65,536 (medium 9,216, low 4,096).
+- **The homepage is dark.** It uses each effect's stage colour, the same as while playing. The bright colour is now only an accent: the title's outline, the main button, the active effect and the glove's cuff.
+
+### Decisions
+
+- **Most stars move at their finger's own speed.** A spring alone always trails a moving target. The finger's speed is now part of the force, so there is nothing to catch up with. One star in five is left loose, to leave a trail.
+- **Keep the colour worlds, turn them down.** Picking an effect still changes the whole page, but between dark colours.
+
+### Alternatives rejected
+
+- **The galaxy round the palm from slice 8.** It looked good in stills, but it hung near the hand rather than being held by it, and playing with your fingers did nothing.
+- **One neutral dark page for all effects.** It would lose the link between an effect and its colour.
+
+### What failed or surprised me
+
+- **The screenshot suite passed with the particles invisible.** A dropped line stopped a shader compiling. The page reported it as a console error, which the suite printed but didn't count. Any shader error now fails the run; I checked that against the broken build.
+
+### Measured
+
+- **Frame rate** (Intel UHD 630, headless): 52 of the 56 readings are 59 or 60 fps; the others are 58, 57, 50 and 50.
+- **Screenshots:** all 28 scenarios pass at both widths. **Tests:** 78 pass (one new, for fingertip speed).
+- **Bundle:** initial JS 190.3 KiB gzip (no change); scene chunk 295.4 KiB gzip (+0.4).
+
+### What looks off
+
+- **How well the stars stick to fast, real fingers is untested.** The demo hands move smoothly; a camera adds its own delay, which this can't remove.
+- **The fingertip clusters are nearly white on the white glove.** They should show more colour on a real hand.
