@@ -7,13 +7,14 @@ import { readFrame } from "@/lib/hands/latest";
 import { HandForces, MAX_HANDS } from "@/lib/particles/handForces";
 import { sceneStats } from "@/lib/particles/stats";
 import { useUI } from "@/lib/store";
-import { CHARGE_TUNING, FistCharge, ORB_TUNING, OrbController, type Blast } from "@/lib/vfx/handFx";
+import { CHARGE_TUNING, FistCharge, OrbController, SHOCK_LIFE, type Blast } from "@/lib/vfx/handFx";
 import {
   BOLT_FRAG,
   CHARGE_FRAG,
   FIREBALL_FRAG,
   FLAME_FRAG,
   JET_FRAG,
+  ORB_BURST_FRAG,
   ORB_EXTENT,
   ORB_FRAG,
   SHOCK_FRAG,
@@ -136,7 +137,7 @@ function setCommon(m: THREE.Mesh, time: number, motion: number) {
 
 /** A shockwave from a release: visible for its first 0.7 s. */
 function placeShock(m: THREE.Mesh, b: Blast | undefined, time: number) {
-  const age = b ? b.age / ORB_TUNING.shockLife : 2;
+  const age = b ? b.age / SHOCK_LIFE : 2;
   m.visible = age < 1;
   if (!b || !m.visible) return;
   m.position.set(b.x, b.y, 0);
@@ -144,34 +145,6 @@ function placeShock(m: THREE.Mesh, b: Blast | undefined, time: number) {
   const un = setCommon(m, time, 1);
   un.uAge!.value = age;
   un.uStrength!.value = b.strength;
-}
-
-class OrbRig extends Rig {
-  private readonly orb = new OrbController();
-  constructor() {
-    super([
-      ...Array.from({ length: MAX_HANDS }, () => quad(ORB_FRAG, { uCharge: 0 }, 2)),
-      ...Array.from({ length: 4 }, () => shock(PALETTES.orb)),
-    ]);
-  }
-
-  frame(state: FrameState, delta: number) {
-    const { orb, meshes } = this;
-    const { dt, motion } = stepForces(this.forces, delta, state.size);
-    if (orb.update(this.forces, dt)) impact(0.8 + 0.4 * (orb.shocks.at(-1)?.strength ?? 1));
-    sceneStats.releases = orb.releases;
-    const time = state.clock.elapsedTime;
-    for (let h = 0; h < MAX_HANDS; h++) {
-      const m = meshes[h]!;
-      const r = orb.radius[h]!;
-      m.visible = r > 0;
-      if (!m.visible) continue;
-      m.position.set(orb.x[h]!, orb.y[h]!, 0);
-      m.scale.setScalar(r * 2 * ORB_EXTENT);
-      setCommon(m, time, motion).uCharge!.value = orb.charge[h]!;
-    }
-    for (let i = 0; i < 4; i++) placeShock(meshes[MAX_HANDS + i]!, orb.shocks[i], time);
-  }
 }
 
 /** Hand state the fist-charge effects share, read once per hand per frame. */
@@ -200,6 +173,65 @@ function handState(f: HandForces, charge: FistCharge, h: number) {
 }
 
 const MAX_BLASTS = 3;
+
+/** Per hand: the orb and its charge lines. Then per explosion: a burst and a shockwave. */
+const ORB_PER_HAND = 2;
+
+class OrbRig extends Rig {
+  private readonly orb = new OrbController();
+  private readonly spin = new Float32Array(MAX_HANDS);
+  constructor() {
+    super([
+      ...Array.from({ length: MAX_HANDS }, () => [
+        quad(ORB_FRAG, { uForm: 0, uCharge: 0, uSpin: 0 }, 2),
+        chargeLines(PALETTES.orb),
+      ]).flat(),
+      ...Array.from({ length: MAX_BLASTS }, () => [quad(ORB_BURST_FRAG, { uAge: 0 }, 4), shock(PALETTES.orb)]).flat(),
+    ]);
+  }
+
+  frame(state: FrameState, delta: number) {
+    const { orb, meshes, forces, spin } = this;
+    const { fist } = orb;
+    const { dt, motion } = stepForces(forces, delta, state.size);
+    if (orb.update(forces, dt)) impact(0.8 + 0.4 * (fist.blasts.at(-1)?.strength ?? 1));
+    sceneStats.releases = fist.releases;
+    const time = state.clock.elapsedTime;
+
+    for (let h = 0; h < MAX_HANDS; h++) {
+      const charge = fist.charge[h]!;
+      // Accumulated, not time × speed: changing the speed must not jump the angle.
+      spin[h] = spin[h]! + dt * motion * (1 + 1.5 * charge);
+      const m = meshes[h * ORB_PER_HAND]!;
+      m.visible = orb.radius[h]! > 0;
+      m.position.set(orb.x[h]!, orb.y[h]!, 0);
+      m.scale.setScalar(orb.radius[h]! * 2 * ORB_EXTENT);
+      const un = setCommon(m, time, motion);
+      un.uForm!.value = orb.form[h]!;
+      un.uCharge!.value = charge;
+      un.uSpin!.value = spin[h]!;
+      // Charging: lines spiral into the fist.
+      const lines = meshes[h * ORB_PER_HAND + 1]!;
+      lines.position.set(orb.x[h]!, orb.y[h]!, 0);
+      lines.scale.setScalar(forces.size[h]! * 4.4);
+      const k = charge * forces.state[h * 4 + 2]!;
+      lines.visible = k > 0.01;
+      setCommon(lines, time, motion).uCharge!.value = k;
+    }
+
+    for (let i = 0; i < MAX_BLASTS; i++) {
+      const o = MAX_HANDS * ORB_PER_HAND + i * 2;
+      const burst = meshes[o]!;
+      const b = fist.blasts[i];
+      burst.visible = !!b;
+      placeShock(meshes[o + 1]!, b, time);
+      if (!b) continue;
+      burst.position.set(b.x, b.y, 0);
+      burst.scale.setScalar(b.size * 7 * (0.5 + 0.6 * b.strength));
+      setCommon(burst, time, motion).uAge!.value = b.age / CHARGE_TUNING.blastLife;
+    }
+  }
+}
 
 /**
  * Per hand: palm flame, held flame, fist flame, jet, charge lines. Then per
@@ -415,10 +447,10 @@ function useRig<T extends Rig>(make: () => T) {
   return rig;
 }
 
-/** Rasengan: open palm charges a spinning energy sphere; a fist releases it as a shockwave. */
+/** Rasengan: an open palm holds a spinning energy sphere; a held fist charges it until it opens and explodes. */
 export function OrbField() {
   const rig = useRig(() => new OrbRig());
-  useEffect(() => void (sceneStats.sim = "cel-shaded orb"), []);
+  useEffect(() => void (sceneStats.sim = "cel-shaded rasengan"), []);
   return <primitive object={rig.group} />;
 }
 

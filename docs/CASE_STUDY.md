@@ -618,7 +618,7 @@ Feedback on 3c:
 
 - **Intel UHD 630 (headless Chromium, ANGLE GL), high tier:**
   - Orb, Fire, Blue fire and Lightning render at 59–60 fps (the vsync cap). This was measured in the `replay-play` and `replay-charge` shots at 390×844 and 1440×900.
-  - All 27 scenarios pass at both widths.
+  - All 26 scenarios pass at both widths. (Corrected in slice 6; this said 27.)
 - **Sideways detection on the synthetic clip:**
   - the left hand reads ≥ 0.91 sideways for all of 3.0–4.5 s;
   - both hands read 0.00 outside 2.0–5.8 s.
@@ -704,7 +704,7 @@ Feedback after 3d: "looks good", with three changes. Lightning should be normal 
 
 ### What failed or surprised me
 
-1. **MediaPipe Tasks sends usage logs to Google.** The first run with the CSP flagged a blocked `POST https://odml.pa.googleapis.com/v1/log` in 10 of 54 shots. Reading `vision_bundle.mjs` (tasks-vision 1.3.0):
+1. **MediaPipe Tasks sends usage logs to Google.** The first run with the CSP flagged a blocked `POST https://odml.pa.googleapis.com/v1/log` in 10 of 52 shots. Reading `vision_bundle.mjs` (tasks-vision 1.3.0):
    - every task creates a logger that batches usage events (task type such as `HandLandmarker`, running mode, latency and counts) as protobuf;
    - it posts them with an API key every 60 s and on `close()`;
    - it has no option to turn it off;
@@ -715,7 +715,7 @@ Feedback after 3d: "looks good", with three changes. Lightning should be normal 
 
 ### Measured
 
-- **Screenshot suite** against `out/` with the headers on, on the Intel UHD 630: all 27 scenarios pass at 390×844 and 1440×900. The only CSP violation is the MediaPipe log request, which is expected. In the fake-camera live shot, the tracker ran on the GPU delegate at 20 fps with 17.5 ms inference. These are headless fake-camera numbers, not a real device.
+- **Screenshot suite** against `out/` with the headers on, on the Intel UHD 630: all 26 scenarios pass at 390×844 and 1440×900. The only CSP violation is the MediaPipe log request, which is expected. In the fake-camera live shot, the tracker ran on the GPU delegate at 20 fps with 17.5 ms inference. These are headless fake-camera numbers, not a real device.
 - **Bundle:** initial JS 184.9 KiB gzip; scene chunk 291.5 KiB gzip (`scripts/bundle-size.mjs`). The export didn't change them.
 - **Deployed size:** `out/` is 24.2 MiB, and almost all of it loads only after "Start camera":
 
@@ -735,3 +735,51 @@ Feedback after 3d: "looks good", with three changes. Lightning should be normal 
 - **Users will see one red console error** for the blocked MediaPipe request. It's harmless, but anyone opening DevTools will notice it.
 - **The model isn't compressible** (5.1 MiB even with brotli), so the first camera start on a slow phone connection will take a while. The intro's demo hides some of it, but there's no progress indicator for the download.
 - **Carried over:** the demo still passes behind the headline, and nothing has been tried with a real hand on the deployed build.
+
+## Slice 6: after the first deploy (Rasengan charge, flame streaks)
+
+The site is live on Vercel and works on a phone, according to my first real-device test. That test raised two things: the Rasengan should charge and explode like the other effects, and Fire and Blue fire sometimes showed "rough stuff" while charging.
+
+### What shipped
+
+- **The Rasengan now uses the same gesture as the rest:** hold a fist to charge, open it to explode.
+  - An open palm holds one. A pinch shrinks it to the fingertips. Neither releases it.
+  - A fist squeezes it, then swells it to 1.8× its resting size while the spin speeds up and lines spiral in.
+  - Opening the hand explodes it: the sphere blows out into a disc, which tears into five spiral blades, plus the shared shockwave, flash and shake.
+  - The palm then stays empty for 0.8 s, so the blast isn't covered by a new orb.
+- **The flame streaks are gone,** and a flame that is growing or fading keeps its proportions instead of flattening into a wide sliver.
+- **Charge lines fade out before the edge of their quad.** Some used to be cut off in a straight line.
+
+### Decisions
+
+- **One charge rule for every effect.** `OrbController` now wraps `FistCharge` instead of having its own open-to-charge, close-to-release logic. The old rule exploded whenever the fingers closed, which is the opposite of what the other three effects teach.
+- **Spin is accumulated, not `time × speed`,** so speeding up during a charge doesn't make the swirl jump.
+
+### What failed or surprised me
+
+1. **The streaks were my bug, not the phone's GPU.** In the phone recording they filled a box exactly as wide as a flame's quad.
+   - The flame shader divides height by intensity, so in a flame at 2% intensity the top of the quad is 50 flame-heights up. The edge noise was scaled by that height with no limit, so above the tip it overpowered the shape and filled the quad with dashes.
+   - It happened whenever a flame was fading in or out: opening, closing or turning the hand.
+2. **The screenshots never caught it,** because every fire still was taken with the gesture settled at full strength. Rendering the shader by itself at 2%, 5%, 10%, 25%, 50% and 100% reproduced it on the desktop at once.
+
+### Measured
+
+- **Stray pixels above the flame** (two 200×310 px renders per intensity, one plain and one swirling):
+
+  | Intensity | Before | After |
+  | --- | --- | --- |
+  | 2% | 18,246 | 0 |
+  | 5% | 5,598 | 0 |
+  | 10% | 1,297 | 0 |
+  | 25% and up | 0 | 0 |
+
+- **Frame rate** (Intel UHD 630, headless, both widths): 59–60 fps in 18 of the 20 charge, release, play and follow shots. The other two read 41 and 49.
+- **Tests:** 48 pass; the four orb tests were rewritten for the new gesture. All 26 scenarios pass at both widths.
+- **Bundle:** initial JS 184.9 KiB gzip; scene chunk 291.9 KiB gzip (+0.4 KiB).
+- **Still needed:** frame rate, tracker rate and inference time from the phone (`?debug`).
+
+### What looks off
+
+- **The new Rasengan has only been seen on the synthetic hands.**
+- **At full charge it is about twice the size of the fist,** so it hides the hand completely.
+- **It has no sideways-palm pose;** the other three hold their flame or ball on top of the hand.

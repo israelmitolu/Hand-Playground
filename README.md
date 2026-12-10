@@ -14,9 +14,9 @@ pnpm dev            # http://localhost:3000
 
 Effects: Rasengan, Fire, Blue fire, Lightning and Particles (keys 1–5). The first
 four are cel-shaded shader effects in an anime style; Particles is a GPU
-particle field. In Fire, Blue fire and Lightning, hold a fist to charge and
-open it to explode, and turn your palm sideways to hold the flame (or ball of
-lightning) on it. S toggles the hand skeleton, M the mirrored view. Quality
+particle field. In the first four, hold a fist to charge and open it to
+explode. In Fire, Blue fire and Lightning, turn your palm sideways to hold the
+flame (or ball of lightning) on it. S toggles the hand skeleton, M the mirrored view. Quality
 (particle count, resolution, bloom) adapts to measured frame time; reduced
 motion drops the impact flash and shake and calms everything else.
 

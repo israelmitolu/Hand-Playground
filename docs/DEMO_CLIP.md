@@ -29,7 +29,7 @@ loading.
 
 Practise each move a few times first. Charging takes about a second of holding a fist.
 
-1. **Cold open, Rasengan (0–6 s).** Open your palm toward the camera and let it charge, then close a fist to release it with the flash and shake. This is the hook, so it goes first.
+1. **Cold open, Rasengan (0–6 s).** Open your palm to form it, hold a fist for 1–2 s so it swells, then open your hand to explode it with the flash and shake. This is the hook, so it goes first.
 2. **Fire (6–20 s).** Press 2.
    - Open palm: the swirling flame.
    - Turn the palm slowly sideways: the flame moves to rest on top of your hand. Turn it back.

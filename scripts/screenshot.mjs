@@ -152,7 +152,7 @@ const SCENARIOS = [
     { name: "replay-follow", at: 0, hold: 1500, expect: { Right: "open", Left: "open" } },
     { name: "replay-pinch", at: 2400, hold: 3600, expect: { Right: "pinch" } },
     { name: "replay-fist", at: 6200, hold: 7600, expect: { Right: "fist" } },
-    // Fire, Blue fire, Lightning: a held fist, charged (the clip is frozen mid-fist, so the charge fills).
+    // The first four effects: a held fist, charged (the clip is frozen mid-fist, so the charge fills).
     { name: "replay-charge", at: 6600, hold: 8000, expect: { Right: "fist" } },
     { name: "replay-mixed", at: 9000, hold: 9800, expect: { Right: "open", Left: "pinch" } },
   ].map(({ name, at, hold, expect }) => ({
@@ -185,8 +185,7 @@ const SCENARIOS = [
     },
   },
   {
-    // Rasengan: open palm charges, fist releases (Right hand, ~6.6 s). Fire, Blue fire, Lightning: the fist held
-    // from 6.4 s charges, and opening it at ~8.6 s explodes.
+    // The first four effects: the Right fist held from 6.4 s charges, and opening it at ~8.6 s explodes.
     name: "replay-release",
     url: "/?debug&replay&at=5000",
     steps: async (page) => {

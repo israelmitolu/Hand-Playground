@@ -26,46 +26,48 @@ function hold(c: { update: (f: HandForces, dt: number) => boolean }, f: HandForc
   return events;
 }
 
-describe("orb", () => {
-  it("charges fully in ~0.7 s of open palm and sits on the palm", () => {
+describe("rasengan", () => {
+  it("forms in an open palm and stays there without exploding", () => {
     const f = new HandForces();
     const orb = new OrbController();
-    hold(orb, f, "open", 0.35);
-    expect(orb.charge[0]).toBeGreaterThan(0.4);
-    expect(orb.charge[0]).toBeLessThan(0.6);
-    hold(orb, f, "open", 0.4);
-    expect(orb.charge[0]).toBe(1);
+    expect(hold(orb, f, "open", 2)).toBe(0);
+    expect(orb.form[0]).toBe(1);
     expect(orb.x[0]).toBeCloseTo(0.2);
     expect(orb.radius[0]).toBeCloseTo(0.3 * 0.6);
   });
 
-  it("releases once on a fist, then needs charging again", () => {
+  it("does not explode on closing a fist or on a pinch", () => {
     const f = new HandForces();
     const orb = new OrbController();
     hold(orb, f, "open", 1);
-    expect(hold(orb, f, "fist", 1)).toBe(1);
-    expect(orb.charge[0]).toBe(0);
-    expect(orb.shocks).toHaveLength(0); // the shockwave has finished by now
-    // A fist with no charge does nothing.
-    hold(orb, f, "none", 0.2);
-    expect(hold(orb, f, "fist", 0.5)).toBe(0);
+    expect(hold(orb, f, "pinch", 1)).toBe(0);
+    expect(hold(orb, f, "open", 0.5)).toBe(0);
+    expect(hold(orb, f, "fist", 1.2)).toBe(0);
   });
 
-  it("keeps its charge through a short gap, so open → relax → fist still releases", () => {
-    const f = new HandForces();
-    const orb = new OrbController();
-    hold(orb, f, "open", 0.8);
-    hold(orb, f, "none", 0.6);
-    expect(orb.charge[0]).toBe(1);
-    expect(hold(orb, f, "fist", 0.2)).toBe(1);
-  });
-
-  it("fades when the hand leaves", () => {
+  it("swells in a held fist, explodes once on opening, then forms again", () => {
     const f = new HandForces();
     const orb = new OrbController();
     hold(orb, f, "open", 1);
-    hold(orb, f, "gone", 1.3);
-    expect(orb.charge[0]).toBe(0);
+    hold(orb, f, "fist", 0.05);
+    const squeezed = orb.radius[0]!;
+    hold(orb, f, "fist", 1.1);
+    expect(orb.radius[0]).toBeGreaterThan(squeezed * 2);
+    expect(hold(orb, f, "open", 0.3)).toBe(1);
+    expect(orb.fist.blasts).toHaveLength(1);
+    // The palm stays empty while the blast plays...
+    expect(orb.radius[0]).toBe(0);
+    // ...and then holds a new one.
+    expect(hold(orb, f, "open", 1.5)).toBe(0);
+    expect(orb.form[0]).toBe(1);
+  });
+
+  it("fades without exploding when the hand leaves mid-charge", () => {
+    const f = new HandForces();
+    const orb = new OrbController();
+    hold(orb, f, "fist", 1);
+    expect(hold(orb, f, "gone", 1)).toBe(0);
+    expect(orb.form[0]).toBe(0);
     expect(orb.radius[0]).toBe(0);
   });
 });

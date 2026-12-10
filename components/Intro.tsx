@@ -52,9 +52,9 @@ const ERRORS: Record<CameraErrorKind, ErrorCopy> = {
 /** What each gesture does, per effect. The third value replaces the line under reduced motion. */
 const GUIDES: Record<Effect, Array<[string, string, string?]>> = {
   rasengan: [
-    ["Open your hand", "Charge a Rasengan in your palm."],
-    ["Pinch", "Squeeze it to your fingertips."],
-    ["Make a fist", "Release it.", "Release it (no flash or shake with reduced motion)."],
+    ["Open your hand", "Hold a Rasengan."],
+    ["Pinch", "Shrink it to your fingertips."],
+    ["Hold a fist, then open", "Charge it, then explode.", "Charge it, then explode (no flash or shake with reduced motion)."],
   ],
   fire: [
     ["Open your hand", "Hold a swirling flame."],
