@@ -4,15 +4,14 @@ import { useEffect, useRef } from "react";
 import { drawGlove, type GloveColors } from "@/lib/glove/draw";
 import { frameVersion, readFrame } from "@/lib/hands/latest";
 import { stageFit, toBox } from "@/lib/hands/mapping";
-import { useUI } from "@/lib/store";
+import { INK, PAPER, WORLDS } from "@/lib/effects";
+import { useUI, type Effect } from "@/lib/store";
 
-const COLORS: GloveColors = {
-  line: "#071a2c",
-  shade: "#5d9cc4",
-  light: "#e8eef0",
-  cuff: "#cfc85b",
-  cuffShade: "#8f8a35",
-};
+/** White cotton, shaded with the effect's own colour. */
+function gloveColors(effect: Effect): GloveColors {
+  const { ground, tone, shade } = WORLDS[effect];
+  return { line: INK, shade, light: PAPER, cuff: ground, cuffShade: tone };
+}
 
 /**
  * Replays have no camera picture, so the hands are drawn as gloves under the
@@ -33,8 +32,8 @@ export function GloveOverlay() {
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const { mirrored, backdrop } = useUI.getState();
-      const key = `${frameVersion()} ${mirrored} ${backdrop}`;
+      const { mirrored, backdrop, effect } = useUI.getState();
+      const key = `${frameVersion()} ${mirrored} ${backdrop} ${effect}`;
       if (!resized && key === drawn) return;
       drawn = key;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -47,11 +46,12 @@ export function GloveOverlay() {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
+      const colors = gloveColors(effect);
       const frame = readFrame();
       const fit = stageFit(frame.width, frame.height, w, h, mirrored, backdrop);
       for (const hand of frame.hands) {
         const pts = hand.landmarks.map((p) => ({ ...toBox(p.x, p.y, fit), z: p.z * fit.srcW * fit.scale }));
-        drawGlove(ctx, pts, COLORS);
+        drawGlove(ctx, pts, colors);
       }
     };
     raf = requestAnimationFrame(draw);

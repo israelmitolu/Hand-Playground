@@ -1,8 +1,6 @@
-# Fistful
+# Hand Playground
 
-Formerly "Hand playground".
-
-Anime-style effects (Rasengan, fire, lightning) that follow your hands, using
+Anime-style effects (Rasengan, fire, Chidori) that follow your hands, using
 your webcam. Hand tracking runs in the browser with MediaPipe; no video leaves
 the tab. The Content Security Policy only allows requests to this site, which
 also blocks the usage stats MediaPipe tries to send to Google.
@@ -14,17 +12,18 @@ pnpm install        # also copies the MediaPipe WASM into public/mediapipe
 pnpm dev            # http://localhost:3000
 ```
 
-Effects: Rasengan, Fire, Blue fire, Lightning and Particles (keys 1–5). The first
-four are cel-shaded shader effects in an anime style; Particles is a GPU
-particle field. In the first four, hold a fist to charge and open it to
-explode. In Fire, Blue fire and Lightning, turn your palm sideways to hold the
-flame (or ball of lightning) on it. S toggles the hand skeleton, M the mirrored view, A the sound. Quality
+Effects: Rasengan, Fire, Blue fire, Chidori and Particles (keys 1–5). The first
+four are cel-shaded; Particles is a galaxy of 65,536 stars simulated on the GPU.
+In all of them, hold a fist to charge and open it to let go. In Fire, Blue fire
+and Chidori, turn your palm sideways to hold the flame (or ball of lightning) on
+it. S toggles the hand skeleton, M the mirrored view, A the sound (off until you
+turn it on). Quality
 (particle count, resolution, bloom) adapts to measured frame time; reduced
 motion drops the impact flash and shake and calms everything else.
 
 URL flags: `?debug` shows the perf and gesture readout. `?replay` plays the
 synthetic demo without a camera. `&at=3200` starts the demo 3.2 s in.
-`&effect=rasengan|fire|bluefire|lightning|light` picks an effect, `&tier=low|medium|high` fixes the quality tier,
+`&effect=rasengan|fire|bluefire|chidori|light` picks an effect, `&tier=low|medium|high` fixes the quality tier,
 `&mirror=0` starts unmirrored.
 
 ## Checks
@@ -35,7 +34,7 @@ pnpm test           # vitest (add --silent=false to see [measured] lines)
 pnpm build            # static export into out/
 pnpm preview          # serves out/ with vercel.json's headers on :4173
 pnpm shots --slice N   # screenshots at 390px and 1440px into docs/screenshots/slice-N
-                       # [--only a,b] [--effect lightning] [--software for SwiftShader]
+                       # [--only a,b] [--effect chidori] [--software for SwiftShader]
 node scripts/bundle-size.mjs   # initial vs lazy JS, after a build
 ```
 
@@ -67,9 +66,12 @@ The site is a static export (`output: "export"`); there is no server code.
   pipeline, sources for camera and replay, recording format, landmark store, mapping)
 - `lib/perf/`: rate meters, quality tiers
 - `lib/glove/`: the cartoon glove drawn from landmarks when there is no camera picture
-- `lib/sfx/`: synthesised sound effects (Web Audio, no audio files)
+- `lib/effects.ts`: each effect's name, colours and moves; the whole page is coloured from it
+- `lib/sfx/`: synthesised sound effects (Web Audio, no audio files); explosions are rendered in a worker
+- `lib/vfx/`: charge-and-release logic, lightning geometry
 - `lib/store.ts`: Zustand, UI state only; per-frame hand data never goes through React
-- `components/`: React UI
+- `components/`: React UI; `components/scene/` is what three.js draws
+- `app/fonts/`: the title font, Dela Gothic One (SIL Open Font License, included)
 - `docs/CASE_STUDY.md`: decisions, measurements and what went wrong, per slice
 
 ## Replays

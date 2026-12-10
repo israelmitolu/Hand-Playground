@@ -2,78 +2,15 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { Component, useState, type ReactNode } from "react";
 import type { WebGLRenderer } from "three";
-import { readFrame } from "@/lib/hands/latest";
-import { HandForces, worldUnit } from "@/lib/particles/handForces";
+import { worldUnit } from "@/lib/particles/handForces";
 import { QualityGovernor, TIERS, type Tier } from "@/lib/perf/quality";
 import { sceneStats } from "@/lib/particles/stats";
 import { useUI, type Effect } from "@/lib/store";
-import { ParticleSim } from "./ParticleSim";
-import { LIGHT } from "./shaders";
-import { LightningField, OrbField, ToonFireField } from "./VfxFields";
-
-const MAX_STEP_DT = 1 / 15;
-const MAX_FRAME_DT = 0.1;
-
-/** Reduced motion: drift and flicker run at this fraction, and bursts are off. */
-const REDUCED_MOTION = 0.25;
-
-/** Per-frame inputs both fields share. */
-function frameInputs() {
-  const ui = useUI.getState();
-  return {
-    motion: ui.reducedMotion ? (ui.backdrop ? 0 : REDUCED_MOTION) : 1,
-    opts: { burst: !ui.reducedMotion, mirrored: ui.mirrored, backdrop: ui.backdrop },
-  };
-}
-
-/** Remounted (key) when the effect or tier changes: each has its own simulation. */
-function Field({ side }: { side: number }) {
-  const gl = useThree((s) => s.gl);
-  const size = useThree((s) => s.size);
-  const [sim] = useState(() => {
-    const U = worldUnit(size);
-    return new ParticleSim(gl, side, { x: size.width / 2 / U, y: size.height / 2 / U }, LIGHT);
-  });
-  const [forces] = useState(() => new HandForces());
-
-  useEffect(() => {
-    sceneStats.particles = sim.error ? 0 : sim.count;
-    sceneStats.sim = `${sceneStats.particles.toLocaleString("en")} particles`;
-    sceneStats.dataType = sim.dataType;
-    if (sim.error) fallBack(`[particles] ${sim.error}`);
-    return () => {
-      sim.dispose();
-      sceneStats.particles = 0;
-    };
-  }, [sim]);
-
-  useFrame((state, delta) => {
-    if (sceneStats.paused) return;
-    const { width, height } = state.size;
-    const U = worldUnit(state.size);
-    // Keep simulated time equal to real time down to ~10 fps by sub-stepping
-    // (each step ≤ 1/15 s, stable for these springs). Beyond that, clamp: after
-    // a stall (hidden tab, GC) a huge step would fling particles off screen.
-    const elapsed = Math.min(delta, MAX_FRAME_DT);
-    const steps = Math.max(1, Math.ceil(elapsed / MAX_STEP_DT));
-    const dt = elapsed / steps;
-    const { motion, opts } = frameInputs();
-    forces.update(readFrame(), elapsed, state.size, opts);
-    sceneStats.bursts = forces.bursts;
-    sim.setScale(2, state.viewport.dpr, U);
-    const half = { x: width / 2 / U, y: height / 2 / U };
-    const t0 = state.clock.elapsedTime - elapsed;
-    for (let i = 0; i < steps; i++) {
-      sim.step(dt, t0 + (i + 1) * dt, half, forces, motion);
-      // The burst is an impulse: apply it on the first sub-step only.
-      if (i === 0) forces.burst.fill(0);
-    }
-  });
-
-  return sim.error ? null : <primitive object={sim.points} />;
-}
+import { ChidoriField } from "./ChidoriField";
+import { StarField } from "./StarField";
+import { OrbField, ToonFireField } from "./VfxFields";
 
 /** Orthographic camera in world units: one unit is half the shorter screen side. */
 function WorldCamera() {
@@ -96,10 +33,10 @@ function EffectField({ effect, tier }: { effect: Effect; tier: Tier }) {
       return <ToonFireField />;
     case "bluefire":
       return <ToonFireField blue />;
-    case "lightning":
-      return <LightningField />;
+    case "chidori":
+      return <ChidoriField />;
     case "light":
-      return <Field key={tier} side={q.side} />;
+      return <StarField key={tier} side={q.side} onError={fallBack} />;
   }
 }
 

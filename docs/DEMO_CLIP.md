@@ -22,8 +22,8 @@ loading.
 
 **Capture**
 - [ ] Record at 1920×1080, 60 fps (OBS: Display or Window Capture, CQP/CRF around 18, keyframe every 2 s).
-- [ ] Do a 10-second test take and play it back at full screen. Check that lightning edges aren't smeared into blocks; if they are, raise the bitrate.
-- [ ] Capture the browser's own audio: the effects have sound (toggle with A). Mute notifications first, and keep any music in the edit low enough that the charge and the explosion still lead.
+- [ ] Do a 10-second test take and play it back at full screen. Check that lightning and particle streaks aren't smeared into blocks; if they are, raise the bitrate.
+- [ ] Capture the browser's own audio: the effects have sound (off at first: press A). Mute notifications first, and keep any music in the edit low enough that the charge and the explosion still lead.
 
 ## Shot list (hero take, about 45 s)
 
@@ -36,11 +36,11 @@ Practise each move a few times first. Charging takes about a second of holding a
    - Pinch: the flamethrower. Sweep it across the frame.
    - Hold a fist for 1–2 s (watch the lines spiral in), then open to explode.
 3. **Blue fire (20–26 s).** Press 3. One charge and explode only; it shows the palette change.
-4. **Lightning (26–40 s).** Press 4.
+4. **Chidori (26–36 s).** Press 4.
    - Spread your fingers: arcs jump between the fingertips.
    - Pinch: a forked bolt.
    - Charge with a fist and burst.
-5. **Two hands (40–45 s).** Lightning or Fire in both hands at once, then drop them out of frame.
+5. **Particles (36–45 s).** Press 5. Open palm: the galaxy. Fist for 1–2 s, then open, and keep your hand still while it all gets pulled back in (about 2.5 s).
 6. **End card.** Hold on the empty scene, then cut to a title card with the caption and URL.
 
 ## Extra takes for the case study page
@@ -55,7 +55,7 @@ Practise each move a few times first. Charging takes about a second of holding a
 | --- | --- | --- | --- |
 | Portfolio hero (autoplay, muted, looped) | 20–30 s | 16:9, 1920×1080 | Shots 1, 2 (sideways and explode), 4 (charge and burst) |
 | Portfolio walkthrough | 60–90 s | 16:9 | Full shot list plus fallback and reduced-motion takes, with captions |
-| Social post | 15–20 s | 9:16, 1080×1920 (crop the centre) | Shot 1, the Fire explode, the Lightning burst, end card |
+| Social post | 15–20 s | 9:16, 1080×1920 (crop the centre) | Shot 1, the Fire explode, the Chidori burst, end card |
 | Loop / GIF-style | 4–6 s | 1:1 or 9:16 | One charge and explode, trimmed to loop cleanly |
 
 For 9:16, check before cropping that the effects stay inside the middle third; record a separate take with your hands closer together if they don't.

@@ -1,17 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import { Schibsted_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
+import { WORLDS } from "@/lib/effects";
 import "./globals.css";
 
 // next/font fetches at build time and self-hosts; no font request leaves the page at runtime.
 const sans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
+// Dela Gothic One is a Japanese font: from next/font/google it brings 36 KB of
+// gzipped CSS (a rule per slice of its characters). Only its Latin slice is used.
+const display = localFont({ src: "./fonts/DelaGothicOne-latin.woff2", weight: "400", variable: "--font-poster", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Fistful: hold fire and lightning in your hand",
-  description: "Anime-style hand effects from your webcam: Rasengan, fire, lightning. Hand tracking runs in your browser; no video is uploaded.",
+  title: "Hand Playground: hold fire and lightning in your hand",
+  description: "Anime-style hand effects from your webcam: Rasengan, fire, Chidori. Hand tracking runs in your browser; no video is uploaded.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0F2D4A",
+  themeColor: WORLDS.rasengan.ground,
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -19,7 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={sans.variable}>
+    <html lang="en" className={`${sans.variable} ${display.variable}`}>
       <body>{children}</body>
     </html>
   );

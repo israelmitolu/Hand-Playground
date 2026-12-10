@@ -450,130 +450,68 @@ void main() {
 `;
 
 /**
- * Lightning: jagged polylines regenerated on every drawing (15 a second), so
- * they crackle rather than flow. Shapes are signed distance fields (negative
- * inside) coloured like real lightning, in flat bands: a violet outline,
- * lavender, near-white, and a white core.
+ * Chidori bolts: each instance is one straight piece of a bolt, drawn as the
+ * distance to a segment. A thin white core, a pale sheath, then a blue glow.
+ * Blended with MAX, so pieces meet without bright dots at the joints.
  */
-const LIGHTNING = /* glsl */ `
-#define L_DEEP vec3(0.34, 0.16, 0.66)
-#define L_BLUE vec3(0.66, 0.56, 1.00)
-#define L_PALE vec3(0.90, 0.88, 1.00)
-/**
- * Vertex k of a bolt along +x from 0 to len: k = 0..segs, x jittered so
- * segments vary in length, y up to amp either side. pin = 1 pins both ends
- * (an arc between two points), 0 only the start (a bolt flying outward).
- */
-vec2 boltPt(float k, float segs, float len, float amp, float seed, float pin) {
-  float jx = (k > 0.0 && k < segs) ? 0.35 * (hash(vec2(k, seed + 1.7)) - 0.5) : 0.0;
-  float u = (k + jx) / segs;
-  float env = mix(smoothstep(0.0, 0.15, u), sin(3.14159 * u), pin);
-  return vec2(u * len, (hash(vec2(k, seed)) - 0.5) * amp * 2.0 * env);
-}
-float segDist(vec2 p, vec2 a, vec2 b) {
-  vec2 pa = p - a, ba = b - a;
-  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
-}
-/**
- * Signed distance to a zigzag bolt: the true distance to its nearest
- * segments, so steep zigs keep their width and the field is continuous past
- * the ends (no smeared antialiasing). w is the half-width; it tapers toward a
- * free end.
- */
-float bolt(vec2 q, float len, float amp, float w, float seed, float segs, float pin) {
-  segs = floor(segs);
-  float u = clamp(q.x / len, 0.0, 1.0);
-  float k0 = floor(u * segs);
-  float d = 1e3;
-  for (int i = -2; i <= 2; i++) {
-    float k = k0 + float(i);
-    if (k < 0.0 || k >= segs) continue;
-    d = min(d, segDist(q, boltPt(k, segs, len, amp, seed, pin), boltPt(k + 1.0, segs, len, amp, seed, pin)));
-  }
-  float taper = mix(1.0 - 0.75 * u, 0.6 + 0.4 * sin(3.14159 * u), pin);
-  return d - w * taper;
-}
-/** Flat lightning colours from a signed distance; w is the shape's half-width, for the inner bands. */
-vec4 boltBands(float D, float w) {
-  vec3 c = L_DEEP;
-  c = mix(c, L_BLUE, 1.0 - band(D, -0.25 * w));
-  c = mix(c, L_PALE, 1.0 - band(D, -0.5 * w));
-  c = mix(c, vec3(1.0), 1.0 - band(D, -0.7 * w));
-  return vec4(c, 1.0 - band(D, 0.0));
-}
-`;
-
-/**
- * An arc between two points: the quad's left edge is one end, the right edge
- * the other. v: -1..1 across. uAspect = length / height, for the distance maths.
- */
-export const BOLT_FRAG = /* glsl */ `
-${COMMON}
-${LIGHTNING}
-uniform float uIntensity;
-uniform float uAspect;
-uniform float uPin;    // 1: pinned at both ends (an arc); 0: free at the far end (a beam)
-uniform float uBranch; // 0..1: chance of a fork
+export const ARC_VERT = /* glsl */ `
+attribute vec4 iSeg;  // ax, ay, bx, by
+attribute vec4 iInfo; // core half-width at a, at b, glow radius, brightness
+varying vec2 vP;
+varying float vLen;
+varying vec4 vInfo;
 void main() {
-  if (uIntensity < 0.01) discard;
-  float td = drawn(15.0);
-  float seed = uSeed + td * 13.0;
-  // Flicker: weaker arcs skip drawings.
-  if (hash(vec2(td, uSeed)) > 0.3 + 0.7 * uIntensity) discard;
-  // Local space in units of the quad's half-height: x 0..2*aspect, y -1..1.
-  vec2 q = vec2(vUv.x * 2.0 * uAspect, vUv.y * 2.0 - 1.0);
-  float len = 2.0 * uAspect;
-  float w = 0.16 * (0.6 + 0.4 * uIntensity);
-  float segs = floor(4.0 + 3.0 * uAspect);
-  float D = bolt(q, len, 0.6, w, seed, segs, uPin);
-  // A fork leaves from a vertex part-way along and heads off at an angle.
-  if (hash(vec2(seed, 2.0)) < uBranch) {
-    float k = floor(segs * (0.2 + 0.4 * hash(vec2(seed, 3.0))));
-    vec2 o = boltPt(k, segs, len, 0.6, seed, uPin);
-    float dir = hash(vec2(seed, 4.0)) < 0.5 ? -1.0 : 1.0;
-    vec2 b = rot2(q - o, -dir * 0.6);
-    D = min(D, bolt(b, len * 0.35, 0.35, w * 0.6, seed + 9.0, 4.0, 0.0));
-  }
-  vec4 c = boltBands(D, w);
-  float a = c.a;
-  gl_FragColor = vec4(c.rgb * a, a);
+  vec2 a = iSeg.xy, ab = iSeg.zw - iSeg.xy;
+  float len = max(length(ab), 1e-5);
+  vec2 d = ab / len, n = vec2(-d.y, d.x);
+  float R = iInfo.z;
+  vP = vec2(mix(-R, len + R, position.x + 0.5), position.y * 2.0 * R);
+  vLen = len;
+  vInfo = iInfo;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(a + d * vP.x + n * vP.y, 0.0, 1.0);
+}
+`;
+export const ARC_FRAG = /* glsl */ `
+varying vec2 vP;
+varying float vLen;
+varying vec4 vInfo;
+void main() {
+  float along = clamp(vP.x, 0.0, vLen);
+  float d = length(vP - vec2(along, 0.0));
+  float w = mix(vInfo.x, vInfo.y, along / vLen);
+  float px = fwidth(d);
+  float core = 1.0 - smoothstep(w - px, w + px, d);
+  float sheath = 1.0 - smoothstep(w, w * 2.6 + px, d);
+  float fall = max(0.0, 1.0 - d / vInfo.z);
+  float glow = fall * fall * fall * 0.75;
+  float a = max(max(core, sheath * 0.9), glow) * vInfo.w;
+  vec3 c = mix(vec3(0.10, 0.32, 1.0), vec3(0.62, 0.85, 1.0), sheath);
+  c = mix(c, vec3(1.0), core);
+  gl_FragColor = vec4(c * a, a);
 }
 `;
 
-/**
- * A ball of lightning: a jagged white core with bolts crackling out of it.
- * Local space -1..1. uCharge: how many bolts and how far they reach.
- */
-export const SPARK_FRAG = /* glsl */ `
+/** The blaze in the hand: burnt-out white, ragged at the edge, in a wide blue light. Local space -1..1. */
+export const BLAZE_FRAG = /* glsl */ `
 ${COMMON}
-${LIGHTNING}
 uniform float uIntensity;
-uniform float uCharge;
-uniform float uCore; // core radius, local units
+uniform float uCore; // radius of the white, local units
 void main() {
   if (uIntensity < 0.01) discard;
   vec2 p = vUv * 2.0 - 1.0;
-  float td = drawn(15.0);
-  float seed = uSeed + td * 7.0;
   float r = length(p);
   vec2 dir = p / max(r, 1e-4);
-  // Core: a ball with a jagged, boiling edge.
-  float edge = uCore * (0.8 + 0.4 * vnoise(dir * 3.5 + vec2(td * 11.0, uSeed)));
-  float D = r - edge;
-  float w = 0.035;
-  for (int i = 0; i < 10; i++) {
-    float fi = float(i);
-    // Fewer bolts at low charge; each drawing deals them out afresh.
-    if (hash(vec2(fi, seed)) > 0.25 + 0.75 * uCharge) continue;
-    float a = (fi + hash(vec2(fi + 7.0, seed))) * 6.2831853 / 10.0;
-    float len = mix(0.35, 0.95, hash(vec2(fi + 3.0, seed))) * (0.45 + 0.55 * uCharge);
-    vec2 q = rot2(p, -a) - vec2(uCore * 0.5, 0.0);
-    D = min(D, bolt(q, len, 0.13 * len, w, seed + fi * 3.1, 5.0, 0.0));
-  }
-  vec4 c = boltBands(D, w);
-  // The core is wider than a bolt: give it a white heart of its own.
-  c.rgb = mix(c.rgb, vec3(1.0), 1.0 - band(r, edge * 0.7));
-  float alpha = c.a * smoothstep(0.0, 0.2, uIntensity);
-  gl_FragColor = vec4(c.rgb * alpha, alpha);
+  float td = drawn(15.0);
+  float rag = vnoise(dir * 5.0 + vec2(uSeed, td * 17.0));
+  float spikes = vnoise(dir * 14.0 + vec2(td * 23.0, uSeed));
+  float R = uCore * (0.75 + 0.35 * rag + 0.5 * spikes * spikes);
+  float white = 1.0 - smoothstep(R * 0.55, R * 1.15, r);
+  float fall = max(0.0, 1.0 - r);
+  float light = fall * fall * fall * (0.75 + 0.25 * rag);
+  float mid = 1.0 - smoothstep(R * 0.9, R * 2.2, r);
+  vec3 c = mix(vec3(0.08, 0.28, 1.0), vec3(0.5, 0.78, 1.0), mid);
+  c = mix(c, vec3(1.0), white);
+  float a = max(white, max(light * 0.8, mid * 0.85)) * uIntensity;
+  gl_FragColor = vec4(c * a, a);
 }
 `;

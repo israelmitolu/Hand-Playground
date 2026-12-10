@@ -88,6 +88,8 @@ describe("stageFit", () => {
     const wide = spot(1440, 900, true);
     expect(wide.x).toBeGreaterThan(1440 * 0.6);
     expect(wide.y).toBe(450);
+    const sideways = spot(844, 390, true);
+    expect(sideways.x).toBeGreaterThan(844 * 0.6);
     const phone = spot(390, 844, true);
     expect(phone.x).toBeCloseTo(195);
     expect(phone.y).toBeLessThan(844 * 0.25);

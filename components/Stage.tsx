@@ -1,15 +1,18 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
+import { INK, PAPER, WORLDS } from "@/lib/effects";
 import { TIER_ORDER, type Tier } from "@/lib/perf/quality";
 import { pauseAudio, startAudio } from "@/lib/sfx/context";
 import { EFFECTS, useUI, type Effect } from "@/lib/store";
 import { Controls } from "./Controls";
-import { CyanotypeFilter } from "./CyanotypeFilter";
+import { Duotone } from "./Duotone";
+import { EffectIcon } from "./icons";
 import { GloveOverlay } from "./GloveOverlay";
 import { Intro } from "./Intro";
 import { PerfHud } from "./PerfHud";
+import { Poster } from "./Poster";
 import { SkeletonOverlay } from "./SkeletonOverlay";
 import { useDebugFlag } from "./useDebugFlag";
 import { useSessionController } from "./useSessionController";
@@ -18,7 +21,7 @@ import { useVideoFit } from "./useVideoFit";
 // three.js and R3F load only once a session is running, keeping them out of the first page load.
 const ParticleScene = dynamic(() => import("./scene/ParticleScene"), { ssr: false });
 
-const SOUND_KEY = "fistful-sound";
+const SOUND_KEY = "hand-playground-sound";
 
 export function Stage() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -27,6 +30,8 @@ export function Stage() {
   const status = useUI((s) => s.status);
   const source = useUI((s) => s.source);
   const mirrored = useUI((s) => s.mirrored);
+  const effect = useUI((s) => s.effect);
+  const world = WORLDS[effect];
   const debug = useDebugFlag();
   const ctl = useSessionController(videoRef);
   const { startReplay, startBackdrop } = ctl;
@@ -68,7 +73,7 @@ export function Stage() {
   // Sound may only start from a click or key press; any of them will do. It
   // stops with the tab hidden, where the visuals that steer it stop too.
   useEffect(() => {
-    if (localStorage.getItem(SOUND_KEY) === "off") useUI.getState().setSound(false);
+    if (localStorage.getItem(SOUND_KEY) === "on") useUI.getState().setSound(true);
     const wake = () => {
       if (useUI.getState().sound && !document.hidden) startAudio();
     };
@@ -105,14 +110,39 @@ export function Stage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const playing = status === "running" && !backdrop;
+  const colors = {
+    "--ink": INK,
+    "--paper": PAPER,
+    "--ground": world.ground,
+    "--tone": world.tone,
+    "--disc": world.disc,
+  } as CSSProperties;
+
   return (
-    <main ref={stageRef} className="stage" data-status={status} data-source={source ?? "none"} data-mirrored={mirrored} data-backdrop={backdrop}>
-      <CyanotypeFilter />
+    <main
+      ref={stageRef}
+      className="stage"
+      style={colors}
+      data-view={playing ? "play" : "poster"}
+      data-status={status}
+      data-source={source ?? "none"}
+      data-mirrored={mirrored}
+      data-backdrop={backdrop}
+    >
+      <Duotone />
+      {!(playing && source === "camera") && <Poster />}
+      {/* Until there is a hand to show: loading, or waiting for the camera. */}
+      {status !== "running" && (
+        <div className="poster-icon">
+          <EffectIcon effect={effect} />
+        </div>
+      )}
       <video ref={videoRef} className="feed" playsInline muted aria-hidden="true" />
       {status === "running" && source !== "camera" && <GloveOverlay />}
       {status === "running" && <ParticleScene />}
       <SkeletonOverlay videoRef={videoRef} />
-      {status === "running" && !backdrop ? (
+      {playing ? (
         <Controls
           onStop={ctl.stop}
           onToggleRecording={ctl.toggleRecording}

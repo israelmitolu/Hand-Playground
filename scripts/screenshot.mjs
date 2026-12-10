@@ -1,7 +1,7 @@
 // Screenshots every scenario at 390px and 1440px against the static export
 // (out/), served with vercel.json's headers, so the CSP and camera policy are live.
 // A Content Security Policy violation fails the scenario.
-//   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect rasengan|fire|bluefire|lightning|light]
+//   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect rasengan|fire|bluefire|chidori|light]
 // Uses Chromium's fake camera (a synthetic test pattern, no hand in it).
 // WebGL runs on this machine's GPU through ANGLE's OpenGL backend; the GPU in
 // use is printed. --software forces SwiftShader (CPU rendering), which is far
@@ -131,7 +131,8 @@ const SCENARIOS = [
     url: "/",
     steps: async (page) => {
       await page.getByRole("button", { name: "Start camera" }).click();
-      await page.getByRole("button", { name: "Record hand data" }).click({ timeout: 30000 });
+      await page.getByRole("button", { name: "Settings" }).click({ timeout: 30000 });
+      await page.getByRole("button", { name: "Record hand data" }).click();
       await page.waitForTimeout(2200);
       const [download] = await Promise.all([
         page.waitForEvent("download"),
@@ -143,6 +144,18 @@ const SCENARIOS = [
       }
       console.log(`    recorded file ok: ${json.frames.length} frames, ${download.suggestedFilename()}`);
       await page.getByText("to your downloads").waitFor();
+    },
+  },
+  {
+    name: "settings",
+    url: "/?replay&at=2400&hold=3600",
+    steps: async (page) => {
+      await page.getByRole("button", { name: "Settings" }).click({ timeout: 15000 });
+      const joints = page.getByRole("switch", { name: "Show the tracked joints" });
+      await joints.click();
+      if ((await joints.getAttribute("aria-checked")) !== "true") throw new Error("the switch didn't switch");
+      if ((await page.getByRole("switch", { name: "Sound" }).getAttribute("aria-checked")) !== "false") throw new Error("sound should start off");
+      await page.waitForTimeout(1200);
     },
   },
   {

@@ -2,7 +2,8 @@
 
 import { useEffect } from "react";
 import type { CameraErrorKind } from "@/lib/hands/camera";
-import { useUI, type Effect } from "@/lib/store";
+import { useUI } from "@/lib/store";
+import { EffectPicker, Moves } from "./EffectPicker";
 
 interface ErrorCopy {
   title: string;
@@ -49,39 +50,6 @@ const ERRORS: Record<CameraErrorKind, ErrorCopy> = {
   },
 };
 
-/** What each gesture does, per effect. The third value replaces the line under reduced motion. */
-const GUIDES: Record<Effect, Array<[string, string, string?]>> = {
-  rasengan: [
-    ["Open your hand", "Hold a Rasengan."],
-    ["Pinch", "Shrink it to your fingertips."],
-    ["Hold a fist, then open", "Charge it, then explode.", "Charge it, then explode (no flash or shake with reduced motion)."],
-  ],
-  fire: [
-    ["Open your hand", "Hold a swirling flame."],
-    ["Turn it sideways", "Rest the flame on your palm."],
-    ["Pinch", "Shoot fire from your fingertips."],
-    ["Hold a fist, then open", "Charge it, then explode.", "Charge it, then explode (no flash or shake with reduced motion)."],
-  ],
-  bluefire: [
-    ["Open your hand", "Hold a swirling blue flame."],
-    ["Turn it sideways", "Rest the flame on your palm."],
-    ["Pinch", "Shoot blue fire from your fingertips."],
-    ["Hold a fist, then open", "Charge it, then explode.", "Charge it, then explode (no flash or shake with reduced motion)."],
-  ],
-  lightning: [
-    ["Spread your fingers", "Lightning jumps between them."],
-    ["Open or turn sideways", "Hold a ball of lightning."],
-    ["Pinch", "Fire a bolt."],
-    ["Hold a fist, then open", "Charge it, then burst.", "Charge it, then burst (no flash or shake with reduced motion)."],
-  ],
-  light: [
-    ["Move", "The light follows your fingertips."],
-    ["Pinch", "Focus it to a point."],
-    ["Fist", "Gather it in."],
-    ["Open your hand", "Let it go.", "Let it go, gently. (Bursts are off with reduced motion.)"],
-  ],
-};
-
 interface Props {
   onStartCamera: () => void;
   onStartReplay: () => void;
@@ -92,9 +60,7 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
   const status = useUI((s) => s.status);
   const source = useUI((s) => s.source);
   const errorKind = useUI((s) => s.errorKind);
-  const reducedMotion = useUI((s) => s.reducedMotion);
   const backdrop = useUI((s) => s.backdrop);
-  const effect = useUI((s) => s.effect);
   useKnownPermission();
 
   if (status === "starting" && source === "camera") {
@@ -121,7 +87,7 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
           {e.title}
         </h1>
         <p>{e.body}</p>
-        <p className="intro-aside">You can still play with a demo pair of hands (simulated, not recorded).</p>
+        <p className="intro-aside">You can still play with a pair of animated hands.</p>
         <div className="intro-actions">
           {e.retry && (
             <button type="button" className="button-primary" onClick={onStartCamera}>
@@ -140,18 +106,12 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
   const starting = status === "starting" && !backdrop;
   return (
     <section className="intro" aria-labelledby="intro-title">
-      <h1 id="intro-title" className="wordmark">
-        Fistful
+      <h1 id="intro-title" className="wordmark" aria-label="Hand Playground">
+        <span>Hand</span> <span>Playground</span>
       </h1>
-      <p className="intro-lead">Catch fire, lightning or a Rasengan in your hand. Squeeze it, then let it go.</p>
-      <dl className="gestures" aria-label="Gestures">
-        {GUIDES[effect].map(([name, what, calm]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{reducedMotion && calm ? calm : what}</dd>
-          </div>
-        ))}
-      </dl>
+      <p className="intro-lead">Hold up a hand to catch one of these. Make a fist to charge it. Let go.</p>
+      <EffectPicker />
+      <Moves />
       <div className="intro-actions">
         <button type="button" className="button-primary" onClick={onStartCamera} disabled={starting}>
           Start camera
@@ -160,7 +120,7 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
           {starting ? "Loading the demo…" : "Try it without a camera"}
         </button>
       </div>
-      <p className="intro-aside">It uses your webcam. No video is uploaded or saved. There’s sound, too.</p>
+      <p className="intro-aside">No video is uploaded or saved.</p>
     </section>
   );
 }

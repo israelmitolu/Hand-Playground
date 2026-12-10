@@ -833,3 +833,56 @@ I wasn't sure about "Conjure with your hands", and wanted a graphic on the homep
 - **The glove's fist tucks the thumb behind the fingers** rather than across them.
 - **On short phones** the glove gets small and may touch the name.
 - **The charged flame still covers the fist.** Only the Rasengan is see-through.
+
+## Slice 8: a real design, Chidori, a galaxy, and better explosions
+
+My notes after slice 7: the page looked bland, the controls looked plain, I wasn't sure about the name Fistful, letting go of Particles was underwhelming, lightning should be Naruto's Chidori, the explosions sounded mechanical (the charging sounds were great), and sound should be off by default.
+
+### What shipped
+
+- **The name is Hand Playground,** the repo's own name.
+- **The homepage is an anime poster.** A bright flat ground with ink text, manga focus lines, and a dark disc behind the glove. The title is cut out like a sticker.
+  - Each effect has its own colours (`lib/effects.ts`). Picking one recolours the page, the glove, the controls and the camera picture's two tones.
+- **New controls.** A dock of cel-style icons where the active effect opens to show its name; sound, settings and stop at the top; and a settings panel with the effect's moves, three switches and recording. On phones the panel is a sheet along the bottom.
+- **Chidori replaces Lightning.** A white-hot core with fine branching bolts that are re-struck 15 times a second (`lib/vfx/bolts.ts`).
+- **Particles is rebuilt around the release.** An open hand spins a two-armed galaxy, a pinch draws it into a comet, and a fist crushes it into a ring racing round the hand. Opening the hand blows it across the whole screen; about a second later it is pulled back in. It has sound now.
+- **New explosions,** one per effect (`lib/sfx/blast.ts`). The hold and charge sounds for the first four effects are unchanged.
+- **Sound is off until you turn it on,** and the choice is remembered.
+
+### Decisions
+
+- **A dark disc on a bright page.** Glowing effects need something dark to glow against, which is why the old page was all navy. The disc gives them that and frees the rest of the page.
+- **One ink on every ground.** All five grounds and their line colours are light enough for the same ink text. A test checks each pair against WCAG AA (4.5:1).
+- **Bolts are geometry, not a shader.** Branches need to fork at real points and run off the screen. A full-screen shader would have to measure every pixel against every segment.
+- **Streaks are quads stretched along each particle's velocity.** Slow ones are dots and fast ones are lines, so the same 65,536 particles can be both a galaxy and an explosion.
+- **Explosions are made of noise only.** The old ones led with a sine falling in pitch, which is how a drum machine makes a kick. The new ones use low-passed noise for weight, loudness that flutters, highs that die first, overdrive and an echo.
+
+### Alternatives rejected
+
+- **Recorded explosions.** I found few I could be sure were free to use, and the synthesised ones can be matched to each effect.
+- **A light page without the disc.** Lightning and particles are added light, so they disappear on a light ground.
+- **Keeping all the controls as a text row.** It was ten items long, and most are set once.
+
+### What failed or surprised me
+
+1. **The title font brought 36 KiB of gzipped CSS.** Dela Gothic One is Japanese, and Google's version has a rule for each slice of its characters. Hosting only its Latin file (13 KB) took the CSS to 3.4 KiB.
+2. **Focus lines struck out the text.** Near-horizontal lines behind small type read as strikethrough. They now fade out behind the copy.
+3. **The first particle blast was plain white.** Thousands of overlapping pastel streaks add up to white, so streaks in flight now use stronger colours.
+4. **The first Chidori ran as low as 43 fps.** Smaller glows round each bolt brought it to 50 or more.
+5. **An explosion takes 80–200 ms to render,** enough to freeze the picture, so a worker does it.
+
+### Measured
+
+- **Frame rate** (Intel UHD 630, headless, tier high unless a scenario fixes it): 51 of the 56 readings are 59 or 60 fps; the other five are 50, 52, 54, 55 and 55.
+- **Sound level** (offline render, RMS): held −31 to −21 dB, charged −19 to −14 dB, explosion −10 to −9 dB, highest peak 0.89.
+- **Sound in the built site** (headless): no audio at all until Sound is on, then sound in all five effects and silence on the homepage. The longest frame while turning it on was 67 ms.
+- **Bundle:** initial JS 190.3 KiB gzip (+3.7); scene chunk 295.0 KiB gzip (+0.9); CSS 3.4 KiB gzip.
+- **Screenshots:** all 28 scenarios pass at both widths (one added, `settings`). **Tests:** 77 pass (21 new).
+
+### What looks off
+
+- **The explosions have been measured, not heard.**
+- **None of this has been seen over a real camera picture.** The new two-tone colours were only checked on the browser's test pattern.
+- **The particle galaxy looks paler on the homepage,** where its arms leave the dark disc for the violet page.
+- **The Chidori's core hides the fist at full charge,** as in the show.
+- **A particle pinch is hard to see on the white glove.** It should stand out more on a real hand.

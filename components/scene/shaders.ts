@@ -1,16 +1,21 @@
 /**
- * GLSL for the particle field. Simulation runs in two GPGPU passes
- * (velocity, then position) over N×N float textures; rendering reads the
- * position texture in the vertex shader. World units: origin at screen centre,
- * 1 unit = half the shorter screen side (see lib/particles/handForces.ts).
+ * GLSL for the particle effect. Simulation runs in two GPGPU passes (velocity,
+ * then position) over N×N float textures; each particle is drawn as a small
+ * quad stretched along its motion, so slow ones are stars and fast ones are
+ * streaks. World units: origin at screen centre, 1 unit = half the shorter
+ * screen side (see lib/particles/handForces.ts).
  */
 
-/**
- * Divergence-free drift: the curl of a stream function made of a few sines.
- * Cheaper than simplex curl noise and looks like slow water, which suits
- * a print being rinsed.
- */
-export const FLOW = /* glsl */ `
+const HASH = /* glsl */ `
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+`;
+
+/** Divergence-free drift: the curl of a stream function made of a few sines. */
+const FLOW = /* glsl */ `
 vec2 flow(vec2 p, float t) {
   float a = 1.7 * p.x + 0.6 * t;
   float b = 1.3 * p.y - 0.4 * t;
@@ -21,17 +26,8 @@ vec2 flow(vec2 p, float t) {
 }
 `;
 
-/** Cheap per-particle hash in [0,1), independent of the rest texture's randoms. */
-export const HASH = /* glsl */ `
-float hash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-`;
-
-/** Which hand slot a particle belongs to: its own if present, else the other one. */
-export const PICK_HAND = /* glsl */ `
+/** Which hand a particle belongs to: its own if present, else the other one. */
+const PICK_HAND = /* glsl */ `
 int pickHand(float r, vec4 hands[2]) {
   int h = r < 0.5 ? 0 : 1;
   if (hands[h].x < 0.5 && hands[1 - h].x > hands[h].x) h = 1 - h;
@@ -40,62 +36,75 @@ int pickHand(float r, vec4 hands[2]) {
 `;
 
 // GPUComputationRenderer injects: uniform sampler2D texturePosition, textureVelocity; #define resolution.
-/** Uniforms every particle effect's velocity pass receives (see ParticleSim.step). */
-export const SIM_UNIFORMS = /* glsl */ `
+export const VELOCITY_FRAG = /* glsl */ `
 uniform float uTime;
 uniform float uDt;
 uniform vec2 uView;
 uniform sampler2D tRest;
-uniform vec2 uTips[10];
-uniform vec4 uHand[2];   // presence, pinch, fist, spring
+uniform vec4 uHand[2];   // presence, pinch, fist, palm size
+uniform vec4 uCharge[2]; // charge 0..1, blast strength on its first step else 0, seconds since a blast, open palm
 uniform vec2 uPinch[2];
 uniform vec2 uPalm[2];
-uniform float uBurst[2];
 uniform float uMotion;   // 1 normal, lower = calmer (reduced motion)
-`;
-
-export const VELOCITY_FRAG = /* glsl */ `
-${SIM_UNIFORMS}
-${FLOW}
 ${HASH}
+${FLOW}
 ${PICK_HAND}
 void main() {
   vec2 uv = gl_FragCoord.xy / resolution.xy;
   vec2 pos = texture2D(texturePosition, uv).xy;
   vec2 vel = texture2D(textureVelocity, uv).xy;
   vec4 rest = texture2D(tRest, uv); // xy: rest spot in [-1,1]², z, w: per-particle randoms
+  float r1 = hash12(uv * 517.0), r2 = hash12(uv * 911.0 + 3.0), r3 = hash12(uv * 233.0 + 7.0);
 
-  // At rest: loosely hold a scattered spot and drift with the flow.
-  vec2 restAcc = (rest.xy * uView - pos) * 0.8 - vel * 1.2 + flow(pos * 1.2, uTime * 0.3) * 0.35 * uMotion;
+  // No hand: a field of stars, drifting.
+  vec2 restAcc = (rest.xy * uView * 1.05 - pos) * 0.9 - vel * 1.3 + flow(pos * 1.2, uTime * 0.3) * 0.3 * uMotion;
 
   int h = pickHand(rest.z, uHand);
   vec4 hs = uHand[h];
-  float present = hs.x, pinch = hs.y, fist = hs.z, spring = hs.w;
-  int f = int(floor(fract(rest.z * 2.0) * 5.0));
-  vec2 tip = uTips[h * 5 + f];
+  vec4 ch = uCharge[h];
+  float pinch = hs.y, fist = hs.z, S = hs.w, charge = ch.x;
 
-  // Each particle orbits its target at its own radius. Radii follow a Rayleigh
-  // distribution (a 2D Gaussian blob): a bright core fading to a soft edge, with
-  // no hole in the middle and no hard rim. Angle and radius come from
-  // independent randoms, or every cluster collapses onto one spiral curve.
-  float ang = hash12(uv * 517.0) * 6.2831853 + uTime * (0.5 + rest.z) * uMotion;
-  vec2 ring = vec2(cos(ang), sin(ang)) * sqrt(-2.0 * log(1.0 - 0.995 * rest.w));
+  // Palm: a two-armed spiral galaxy, tilted, turning faster toward the middle.
+  // An open hand spreads it wide; a relaxed one lets it draw in.
+  float reach = S * mix(1.5, 2.7, ch.w);
+  float q = pow(rest.w, 0.75);
+  float rad = reach * (0.06 + q);
+  float spread = (r1 + r2 + r3 - 1.5) * (0.5 + 0.9 * (1.0 - q));
+  float arm = floor(r2 * 2.0) * 3.14159 - log(0.12 + q) * 2.3 + spread;
+  float ang = arm + uTime * (0.55 + 1.5 * (1.0 - q)) * uMotion;
+  vec2 disc = rad * vec2(cos(ang), sin(ang) * 0.62);
+  disc = mat2(0.94, 0.34, -0.34, 0.94) * disc;
 
-  // Sigma per state, in world units: fingertip glow, pinch knot, fist ember.
-  vec2 target = tip + ring * 0.026;
-  target = mix(target, uPinch[h] + ring * 0.014, pinch);
-  target = mix(target, uPalm[h] + ring * 0.016, fist);
-  float k = mix(32.0, 70.0, max(pinch, fist)) * spring;
-  float damp = mix(7.0, 13.0, max(pinch, fist)) * (0.4 + 0.6 * spring);
-  vec2 handAcc = (target - pos) * k - vel * damp + flow(pos * 3.0, uTime) * 0.35 * (1.0 - fist) * uMotion;
+  // Fist: most of it falls into a ring racing round the hand, like light round
+  // a black hole, drawing in as the charge fills; the rest packs into the core.
+  float ringR = S * (mix(1.9, 1.2, charge) + 0.5 * (r1 + r2 - 1.0) * mix(0.8, 0.35, charge));
+  float fast = rest.w * 6.2831853 + uTime * (2.0 + 5.0 * charge) * uMotion;
+  vec2 ring = ringR * vec2(cos(fast), sin(fast) * 0.42);
+  ring = mat2(0.9, -0.44, 0.44, 0.9) * ring;
+  vec2 core = S * 0.4 * r2 * vec2(cos(fast * 1.7), sin(fast * 1.7));
+  vec2 knot = r3 < 0.25 ? core : ring;
+  vec2 target = uPalm[h] + mix(disc, knot, fist);
+  // Pinch: a comet. Loosely held particles lag behind and make its tail.
+  target = mix(target, uPinch[h] + disc * 0.24, pinch);
+  float k = mix(mix(34.0, 90.0, fist), 8.0 + 110.0 * r3 * r3, pinch);
+  float damp = mix(mix(8.5, 12.0, fist), 3.5 + 13.0 * r3, pinch);
+  vec2 handAcc = (target - pos) * k - vel * damp;
 
-  vel += mix(restAcc, handAcc, present) * uDt;
+  // After a blast particles fly free, slow down and swirl, then get pulled back in.
+  float since = ch.z;
+  float home = smoothstep(0.9, 2.3, since - 0.5 * r1);
+  vec2 free = -vel * mix(2.6, 1.3, r2) + flow(pos * 1.6, uTime) * 1.6 * uMotion;
+  handAcc = mix(free, handAcc, home);
 
-  // Open palm: a one-frame outward kick from the palm centre.
-  vec2 away = pos - uPalm[h];
-  float d = max(length(away), 0.02);
-  vel += (away / d) * uBurst[h] * present * (0.5 + rest.w);
+  vel += mix(restAcc, handAcc, hs.x) * uDt;
 
+  // The blast: a hard, bright front, and behind it long spikes and slower dust.
+  if (ch.y > 0.0) {
+    float a = r1 * 6.2831853;
+    float spikes = pow(0.5 + 0.5 * cos(a * 7.0 + rest.z * 0.6), 5.0);
+    float speed = r2 < 0.16 ? 5.4 + 1.6 * r3 : mix(0.8, 5.0, r3) + 7.5 * spikes * r3;
+    vel = vec2(cos(a), sin(a)) * speed * ch.y;
+  }
   gl_FragColor = vec4(vel, 0.0, 1.0);
 }
 `;
@@ -105,81 +114,81 @@ uniform float uDt;
 void main() {
   vec2 uv = gl_FragCoord.xy / resolution.xy;
   vec4 p = texture2D(texturePosition, uv);
-  vec2 v = texture2D(textureVelocity, uv).xy;
-  p.xy += v * uDt;
+  p.xy += texture2D(textureVelocity, uv).xy * uDt;
   gl_FragColor = p;
 }
 `;
 
-export const POINTS_VERT = /* glsl */ `
+export const STREAK_VERT = /* glsl */ `
 uniform sampler2D tPos;
 uniform sampler2D tVel;
 uniform sampler2D tRest;
-uniform float uSize;
+uniform float uSize;     // star radius, world units
 uniform vec4 uHand[2];
-uniform float uIsLeft[2];
+uniform vec4 uCharge[2];
+uniform vec2 uPalm[2];
 uniform float uDensity;
 attribute vec2 ref;
+varying vec2 vQ;
 varying vec3 vColor;
-varying float vAlpha;
-const vec3 PAPER = vec3(0.910, 0.933, 0.941);
-const vec3 RINSE = vec3(0.557, 0.757, 0.871);
-const vec3 ACTIVE = vec3(0.812, 0.784, 0.357);
 ${HASH}
 ${PICK_HAND}
 void main() {
   vec2 pos = texture2D(tPos, ref).xy;
-  float speed = length(texture2D(tVel, ref).xy);
+  vec2 vel = texture2D(tVel, ref).xy;
   vec4 rest = texture2D(tRest, ref);
   int h = pickHand(rest.z, uHand);
   vec4 hs = uHand[h];
+  vec4 ch = uCharge[h];
+  float r1 = hash12(ref * 373.0), r2 = hash12(ref * 911.0);
+  float speed = length(vel);
+  vec2 d = speed > 1e-3 ? vel / speed : vec2(1.0, 0.0);
 
-  // Same colours as the skeleton: subject's left hand paper, right hand rinse.
-  // Unclaimed dust is a mix of both.
-  vec3 handColor = uIsLeft[h] > 0.5 ? PAPER : RINSE;
-  vec3 dust = rest.w > 0.5 ? PAPER : RINSE;
-  vColor = mix(dust, handColor, hs.x);
-  vColor = mix(vColor, ACTIVE, hs.y * 0.75);
+  // A few big stars among many small ones.
+  float big = r1 > 0.985 ? 3.2 : 0.7 + 0.8 * r2;
+  float w = uSize * big * mix(1.0, 0.8, hs.z);
+  // The tail trails behind the particle, as a camera would smear it.
+  float tail = min(speed * 0.04, 0.34);
+  vQ = position.xy * 2.0;
+  vec2 at = pos + d * (position.x * 2.0 * w - (0.5 - position.x) * tail) + vec2(-d.y, d.x) * position.y * 2.0 * w;
 
-  // Per-particle brightness per state. Concentrated states pack thousands of
-  // additive points into a few pixels, so each must be faint or the cluster
-  // clips to flat white and loses its colour. Values tuned at 65,536 particles;
-  // uDensity rescales for other counts.
-  float a = mix(0.28, 0.13, hs.x);  // loose dust → fingertip glow
-  a = mix(a, 0.028, hs.y);          // pinch knot
-  a = mix(a, 0.045, hs.z);          // fist ember
-  // Brightness varies by its own hash: tying it to rest.w (which sets orbit
-  // radius) made centres faintest and left a hole in small knots.
-  vAlpha = (a * (0.45 + 0.55 * hash12(ref * 373.0)) + min(speed * 0.08, 0.3)) * uDensity;
+  // Hot in the middle, cooling outward: cream, rose, violet, with blue strays.
+  float q = length(pos - uPalm[h]) / max(hs.w * 2.6, 1e-3);
+  vec3 cool = r2 > 0.8 ? vec3(0.25, 0.75, 1.0) : mix(vec3(0.42, 0.25, 1.0), vec3(0.75, 0.25, 1.0), r1);
+  vec3 c = mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.34, 0.58), smoothstep(0.05, 0.42, q));
+  c = mix(c, cool, smoothstep(0.32, 0.85, q));
+  vec3 dust = mix(vec3(0.75, 0.82, 1.0), cool, 0.45);
+  c = mix(dust, c, hs.x);
+  // A blast is gold, rose, violet and blue streaks, white-hot only for an instant.
+  float heat = hs.x * exp(-ch.z * 2.2);
+  float flash = hs.x * exp(-ch.z * 11.0);
+  vec3 fire = r2 < 0.3 ? vec3(1.0, 0.66, 0.22) : r2 < 0.62 ? vec3(1.0, 0.26, 0.5) : r2 < 0.86 ? vec3(0.55, 0.28, 1.0) : vec3(0.3, 0.8, 1.0);
+  c = mix(c, fire, smoothstep(0.05, 0.3, heat) * (1.0 - hs.z));
+  c = mix(c, vec3(1.0, 0.95, 0.88), flash);
 
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 0.0, 1.0);
-  // Fast particles (a burst) draw a little larger so the spray reads as light, not dust.
-  gl_PointSize = uSize * (0.6 + 0.8 * hash12(ref * 911.0)) * (1.0 + min(speed * 0.25, 0.8));
+  float a = mix(0.5, 0.36, hs.x);
+  a = mix(a, 0.1 + 0.06 * ch.x, hs.z * hs.x);       // packed round a fist: thousands overlap
+  a = mix(a, 0.3, hs.y * hs.x);
+  // The same light on a smaller hand is packed tighter: dim it, except in flight.
+  float packed = clamp(hs.w / 0.4, 0.4, 1.0) * (uHand[1 - h].x < 0.5 ? 0.8 : 1.0);
+  a *= mix(1.0, mix(packed, 1.0, smoothstep(0.1, 0.3, heat)), hs.x);
+  a *= (0.4 + 0.6 * r2) * (0.85 + 0.6 * heat) * (r1 > 0.985 ? 1.6 : 1.0);
+  // A streak spreads the same light over its length.
+  a *= mix(1.0, 0.55, smoothstep(0.0, 0.2, tail));
+  vColor = c * a * uDensity;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 0.0, 1.0);
 }
 `;
 
-export const POINTS_FRAG = /* glsl */ `
+export const STREAK_FRAG = /* glsl */ `
+varying vec2 vQ;
 varying vec3 vColor;
-varying float vAlpha;
 void main() {
-  float d = length(gl_PointCoord - 0.5);
-  float a = smoothstep(0.5, 0.05, d) * vAlpha;
-  if (d > 0.5) discard;
-  gl_FragColor = vec4(vColor * a, a);
+  // Round at rest; along a streak, bright at the head and fading to the tail.
+  float across = 1.0 - vQ.y * vQ.y;
+  float along = vQ.x > 0.0 ? 1.0 - vQ.x * vQ.x : 1.0 + vQ.x;
+  float a = max(0.0, across) * max(0.0, along);
+  vec3 c = vColor * a;
+  gl_FragColor = vec4(c, max(c.r, max(c.g, c.b)));
 }
 `;
-
-export interface ParticleShaders {
-  velocity: string;
-  position: string;
-  vertex: string;
-  fragment: string;
-}
-
-/** The original look: fingertip glows in the cyanotype palette. */
-export const LIGHT: ParticleShaders = {
-  velocity: VELOCITY_FRAG,
-  position: POSITION_FRAG,
-  vertex: POINTS_VERT,
-  fragment: POINTS_FRAG,
-};

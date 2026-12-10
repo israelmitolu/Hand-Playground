@@ -5,10 +5,10 @@ import { frameVersion, readFrame } from "@/lib/hands/latest";
 import { stageFit, toBox } from "@/lib/hands/mapping";
 import { BONES, FINGERTIPS, LM } from "@/lib/hands/skeleton";
 import type { Gesture } from "@/lib/hands/types";
+import { INK, WORLDS } from "@/lib/effects";
 import { useUI } from "@/lib/store";
 
-const COLORS = { Left: "#E8EEF0", Right: "#8EC1DE" } as const;
-const ACTIVE = "#CFC85B";
+const COLORS = { Left: "#ffffff", Right: "#c9d4ff" } as const;
 const TIPS = new Set<number>(FINGERTIPS);
 const GESTURE_TEXT: Record<Gesture, string> = { none: "", pinch: "Pinch", fist: "Fist", open: "Open palm" };
 
@@ -33,7 +33,8 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const { showSkeleton: visible, mirrored, backdrop } = useUI.getState();
+      const { showSkeleton: visible, mirrored, backdrop, effect } = useUI.getState();
+      const active = WORLDS[effect].ground;
       const v = frameVersion();
       if (!sizeDirty && v === drawnVersion && visible === drawnVisible && mirrored === drawnMirrored && backdrop === drawnBackdrop) return;
 
@@ -87,8 +88,8 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
         // Gesture marks: where the gesture acts, plus a label under the wrist.
         const wrist = pts[LM.WRIST];
         if (hand.gesture === "none" || !wrist) continue;
-        ctx.strokeStyle = ACTIVE;
-        ctx.fillStyle = ACTIVE;
+        ctx.strokeStyle = active;
+        ctx.fillStyle = active;
         ctx.lineWidth = 2 * unit;
         const at = gestureAnchor(hand.gesture, pts);
         if (at) {
@@ -99,6 +100,10 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
         ctx.font = `600 ${Math.round(Math.min(10 * unit, 20))}px ${fontFamily}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
+        ctx.lineWidth = 4 * unit;
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = INK;
+        ctx.strokeText(GESTURE_TEXT[hand.gesture], wrist.x, wrist.y + 14 * unit);
         ctx.fillText(GESTURE_TEXT[hand.gesture], wrist.x, wrist.y + 14 * unit);
       }
     };

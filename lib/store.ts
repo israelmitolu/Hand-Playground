@@ -6,8 +6,8 @@ export type SessionStatus = "idle" | "starting" | "running" | "error";
 /** What is feeding the pipeline. "synthetic" and "file" are both replays. */
 export type SourceLabel = "camera" | "synthetic" | "file" | null;
 /** What the scene draws. "light" is the particle field (labelled Particles). */
-export type Effect = "rasengan" | "fire" | "bluefire" | "lightning" | "light";
-export const EFFECTS: readonly Effect[] = ["rasengan", "fire", "bluefire", "lightning", "light"];
+export type Effect = "rasengan" | "fire" | "bluefire" | "chidori" | "light";
+export const EFFECTS: readonly Effect[] = ["rasengan", "fire", "bluefire", "chidori", "light"];
 
 /** Low-frequency UI state only. Per-frame hand data lives in lib/hands/latest.ts. */
 interface UIState {
@@ -25,7 +25,7 @@ interface UIState {
   tierFixed: boolean;
   /** prefers-reduced-motion: calmer drift, no bursts. */
   reducedMotion: boolean;
-  /** Sound effects, while a session is running (never on the homepage). */
+  /** Sound effects, while a session is running (never on the homepage). Off until asked for. */
   sound: boolean;
   handCount: number;
   recording: boolean;
@@ -59,7 +59,7 @@ export const useUI = create<UIState>()((set) => ({
   tier: "high",
   tierFixed: false,
   reducedMotion: false,
-  sound: true,
+  sound: false,
   handCount: 0,
   recording: false,
   notice: null,

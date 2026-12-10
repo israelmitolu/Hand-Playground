@@ -2,17 +2,26 @@ import * as THREE from "three";
 import { GPUComputationRenderer, type Variable } from "three/examples/jsm/misc/GPUComputationRenderer.js";
 import type { HandForces } from "@/lib/particles/handForces";
 import { MAX_HANDS } from "@/lib/particles/handForces";
-import { LIGHT, type ParticleShaders } from "./shaders";
+import { POSITION_FRAG, STREAK_FRAG, STREAK_VERT, VELOCITY_FRAG } from "./shaders";
 
 const v2 = (n: number) => Array.from({ length: n }, () => new THREE.Vector2());
 const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
 
+/** What the particles need to know about charging, per hand. */
+export interface ChargeInput {
+  charge: ArrayLike<number>;
+  /** Strength of a blast starting on this step, else 0. */
+  kick: ArrayLike<number>;
+  /** Seconds since the hand's last blast. */
+  since: ArrayLike<number>;
+}
+
 /**
  * side × side particles simulated on the GPU (GPUComputationRenderer ping-pong
- * float textures) and drawn as additive points. No React in here.
+ * float textures) and drawn as additive streaks. No React in here.
  */
 export class ParticleSim {
-  readonly points: THREE.Points;
+  readonly mesh: THREE.Mesh;
   readonly count: number;
   /** Non-null if the GPU can't run the simulation (no float render targets, no vertex textures). */
   readonly error: string | null;
@@ -25,12 +34,7 @@ export class ParticleSim {
   private readonly restTex: THREE.DataTexture;
 
   /** `halfView`: half the screen size in world units, so particles start spread over the whole screen. */
-  constructor(
-    renderer: THREE.WebGLRenderer,
-    side: number,
-    halfView: { x: number; y: number } = { x: 1, y: 1 },
-    shaders: ParticleShaders = LIGHT,
-  ) {
+  constructor(renderer: THREE.WebGLRenderer, side: number, halfView: { x: number; y: number } = { x: 1, y: 1 }) {
     this.count = side * side;
     const gpu = new GPUComputationRenderer(side, side, renderer);
     // Full float where the GPU can render to it; half float otherwise (older mobile GPUs).
@@ -55,108 +59,104 @@ export class ParticleSim {
     for (let i = 0; i < this.count; i++) {
       posData[i * 4] = rest[i * 4]! * halfView.x;
       posData[i * 4 + 1] = rest[i * 4 + 1]! * halfView.y;
-      // w: life for effects that respawn (fire). Start dead at random depths so spawning is staggered.
-      posData[i * 4 + 3] = -Math.random();
     }
-    const vel0 = gpu.createTexture();
-
-    this.velVar = gpu.addVariable("textureVelocity", shaders.velocity, vel0);
-    this.posVar = gpu.addVariable("texturePosition", shaders.position, pos0);
+    this.velVar = gpu.addVariable("textureVelocity", VELOCITY_FRAG, gpu.createTexture());
+    this.posVar = gpu.addVariable("texturePosition", POSITION_FRAG, pos0);
     gpu.setVariableDependencies(this.velVar, [this.posVar, this.velVar]);
     gpu.setVariableDependencies(this.posVar, [this.posVar, this.velVar]);
+    // The hand uniforms are shared with the drawing material.
+    const hands = {
+      uHand: { value: v4(MAX_HANDS) },
+      uCharge: { value: v4(MAX_HANDS) },
+      uPalm: { value: v2(MAX_HANDS) },
+    };
     Object.assign(this.velVar.material.uniforms, {
+      ...hands,
       uTime: { value: 0 },
       uDt: { value: 0 },
       uView: { value: new THREE.Vector2(1, 1) },
       tRest: { value: this.restTex },
-      uTips: { value: v2(MAX_HANDS * 5) },
-      uHand: { value: v4(MAX_HANDS) },
       uPinch: { value: v2(MAX_HANDS) },
-      uPalm: { value: v2(MAX_HANDS) },
-      uBurst: { value: new Array(MAX_HANDS).fill(0) },
       uMotion: { value: 1 },
     });
-    // The position pass gets the same uniforms (fire respawns particles at fingertips there).
-    Object.assign(this.posVar.material.uniforms, this.velVar.material.uniforms);
+    this.posVar.material.uniforms.uDt = this.velVar.material.uniforms.uDt!;
     this.error = gpu.init();
     this.gpu = gpu;
 
-    const geometry = new THREE.BufferGeometry();
+    const quad = new THREE.PlaneGeometry(1, 1);
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.index = quad.index;
+    geometry.setAttribute("position", quad.getAttribute("position"));
+    geometry.instanceCount = this.count;
     const ref = new Float32Array(this.count * 2);
     for (let i = 0; i < this.count; i++) {
       ref[i * 2] = ((i % side) + 0.5) / side;
       ref[i * 2 + 1] = (Math.floor(i / side) + 0.5) / side;
     }
-    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.count * 3), 3));
-    geometry.setAttribute("ref", new THREE.BufferAttribute(ref, 2));
+    geometry.setAttribute("ref", new THREE.InstancedBufferAttribute(ref, 2));
 
     this.material = new THREE.ShaderMaterial({
-      vertexShader: shaders.vertex,
-      fragmentShader: shaders.fragment,
+      vertexShader: STREAK_VERT,
+      fragmentShader: STREAK_FRAG,
       uniforms: {
+        ...hands,
         tPos: { value: null },
         tVel: { value: null },
         tRest: { value: this.restTex },
-        uSize: { value: 2 * renderer.getPixelRatio() },
-        uHand: { value: v4(MAX_HANDS) },
-        uIsLeft: { value: new Array(MAX_HANDS).fill(0) },
+        uSize: { value: 0.003 },
         uDensity: { value: 1 },
       },
       transparent: true,
       depthWrite: false,
       depthTest: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
       premultipliedAlpha: true,
     });
-    this.points = new THREE.Points(geometry, this.material);
-    this.points.frustumCulled = false;
+    this.mesh = new THREE.Mesh(geometry, this.material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
   }
 
   /** Advances the simulation one step and points the renderer at the new state. */
-  step(dt: number, time: number, halfView: { x: number; y: number }, forces: HandForces, motion = 1): void {
+  step(dt: number, time: number, halfView: { x: number; y: number }, forces: HandForces, input: ChargeInput, motion = 1): void {
     if (this.error) return;
     const u = this.velVar.material.uniforms;
     u.uTime!.value = time;
     u.uDt!.value = dt;
     u.uMotion!.value = motion;
     (u.uView!.value as THREE.Vector2).set(halfView.x, halfView.y);
-    const tips = u.uTips!.value as THREE.Vector2[];
-    tips.forEach((t, i) => t.set(forces.tips[i * 2]!, forces.tips[i * 2 + 1]!));
-    const hands = u.uHand!.value as THREE.Vector4[];
-    const renderHands = this.material.uniforms.uHand!.value as THREE.Vector4[];
     for (let h = 0; h < MAX_HANDS; h++) {
       const s = forces.state;
-      hands[h]!.set(s[h * 4]!, s[h * 4 + 1]!, s[h * 4 + 2]!, s[h * 4 + 3]!);
-      renderHands[h]!.copy(hands[h]!);
+      (u.uHand!.value as THREE.Vector4[])[h]!.set(s[h * 4]!, s[h * 4 + 1]!, s[h * 4 + 2]!, forces.size[h]!);
+      (u.uCharge!.value as THREE.Vector4[])[h]!.set(input.charge[h]!, input.kick[h]!, input.since[h]!, forces.open[h]!);
       (u.uPinch!.value as THREE.Vector2[])[h]!.set(forces.pinchPoint[h * 2]!, forces.pinchPoint[h * 2 + 1]!);
       (u.uPalm!.value as THREE.Vector2[])[h]!.set(forces.palm[h * 2]!, forces.palm[h * 2 + 1]!);
-      (u.uBurst!.value as number[])[h] = forces.burst[h]!;
-      (this.material.uniforms.uIsLeft!.value as number[])[h] = forces.isLeft[h]!;
     }
-
     this.gpu.compute();
     this.material.uniforms.tPos!.value = this.gpu.getCurrentRenderTarget(this.posVar).texture;
     this.material.uniforms.tVel!.value = this.gpu.getCurrentRenderTarget(this.velVar).texture;
   }
 
   /**
-   * Point size in CSS px, and brightness compensation. Looks were tuned at
-   * 65,536 particles with a world unit of 450 px (a 1440×900 window). Fewer
-   * particles each draw brighter; a smaller world unit (phones) packs the same
-   * particles into fewer pixels, so each draws fainter.
+   * Star size stays constant in CSS px, so it is set from the world unit. Looks
+   * were tuned at 65,536 particles with a unit of 450 px (a 1440×900 window):
+   * fewer particles draw brighter, and a smaller screen, which packs them
+   * closer, draws each one fainter.
    */
-  setScale(cssPx: number, dpr: number, unitPx: number): void {
-    this.material.uniforms.uSize!.value = cssPx * dpr;
+  setScale(unitPx: number): void {
+    this.material.uniforms.uSize!.value = 1.25 / unitPx;
     const countFactor = Math.min(2.5, Math.sqrt(65536 / this.count));
-    // Floor at 0.3: below ~1/255 per particle, additive points vanish in an 8-bit canvas.
-    const areaFactor = Math.min(1.5, Math.max(0.3, (unitPx / 450) ** 2));
+    const areaFactor = Math.min(1.5, Math.max(0.45, unitPx / 450));
     this.material.uniforms.uDensity!.value = countFactor * areaFactor;
   }
 
   dispose(): void {
     this.gpu.dispose();
     this.restTex.dispose();
-    this.points.geometry.dispose();
+    this.mesh.geometry.dispose();
     this.material.dispose();
   }
 }

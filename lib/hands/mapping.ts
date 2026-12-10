@@ -41,10 +41,10 @@ export function fitTransform(srcW: number, srcH: number, boxW: number, boxH: num
   return { scale, offsetX: (boxW - srcW * scale) / 2, offsetY: (boxH - srcH * scale) / 2, srcW, srcH, mirrored };
 }
 
-/** Wide enough for the homepage's copy and hand side by side (matches globals.css). */
-const WIDE = 960;
+/** Room for the homepage's copy and hand side by side (matches the media query in globals.css). */
+const isWide = (w: number, h: number) => w >= 960 || w >= h * 1.4;
 /** Height of the homepage copy on narrow screens, px. */
-const COPY_HEIGHT = 490;
+const COPY_HEIGHT = 480;
 
 /**
  * The transform for everything drawn from landmarks. On the homepage
@@ -53,7 +53,7 @@ const COPY_HEIGHT = 490;
  */
 export function stageFit(srcW: number, srcH: number, boxW: number, boxH: number, mirrored = false, backdrop = false): CoverTransform {
   if (!backdrop) return fitTransform(srcW, srcH, boxW, boxH, mirrored);
-  const wide = boxW >= WIDE;
+  const wide = isWide(boxW, boxH);
   const left = wide ? boxW * 0.46 : 0;
   const t = fitTransform(srcW, srcH, boxW - left, wide ? boxH : Math.max(boxH * 0.3, boxH - COPY_HEIGHT), mirrored);
   return { ...t, offsetX: t.offsetX + left };

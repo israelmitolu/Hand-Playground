@@ -2,10 +2,12 @@
  * Sound effects, synthesised: filtered noise and a few oscillators, no audio
  * files. Continuous voices follow the same numbers that drive the visuals (how
  * strongly something is held, charged or fired), and a release plays a one-off
- * explosion. Framework-free; works on an OfflineAudioContext, for measuring.
+ * explosion (see blast.ts). Framework-free; works on an OfflineAudioContext, for measuring.
  */
 
-export type SoundKind = "rasengan" | "fire" | "bluefire" | "lightning";
+import { renderBlast, type Sides } from "./blast";
+
+export type SoundKind = "rasengan" | "fire" | "bluefire" | "chidori" | "light";
 
 /** Each 0..1, the stronger of the two hands. */
 export interface Levels {
@@ -65,12 +67,19 @@ export function mixFor(kind: SoundKind, l: Levels): Mix {
         tone: 0.07 * c, toneHz: 70 * hot * 2 ** (1.5 * c),
       };
     }
-    case "lightning":
+    case "chidori":
       return {
         air: 0.1 * on + 0.12 * c, airHz: 4200, airQ: 0.7, pulseHz: 23, pulseDepth: 0.9,
         rumble: 0, rumbleHz: 200, crackle: 0.55 * on + 0.35 * c + 0.3 * jet, crackleHz: 2800,
         buzz: 0.1 * on + 0.1 * c + 0.1 * jet, buzzHz: 55 * 2 ** (c + 0.5 * jet),
         tone: 0.04 * c, toneHz: 220 * 2 ** (2 * c),
+      };
+    case "light":
+      // A soft shimmer that gathers into a rising, glassy tone.
+      return {
+        air: 0.1 * on + 0.22 * c, airHz: 2400 + 2600 * c, airQ: 1.6, pulseHz: 3 + 13 * c, pulseDepth: 0.5,
+        rumble: 0.12 * c, rumbleHz: 160, crackle: 0.1 * on, crackleHz: 5200, buzz: 0, buzzHz: 60,
+        tone: 0.03 * on + 0.09 * c, toneHz: 196 * 2 ** (1.75 * c + 0.5 * jet),
       };
   }
 }
@@ -80,6 +89,7 @@ export class SoundEngine {
   private readonly noise: AudioBuffer;
   private readonly params: Record<string, AudioParam>;
   private readonly target = new Map<AudioParam, number>();
+  private readonly blasts = new Map<SoundKind, AudioBuffer>();
 
   constructor(private readonly ctx: BaseAudioContext) {
     // Keeps an explosion on top of everything else in check.
@@ -180,63 +190,37 @@ export class SoundEngine {
     this.set("fire", SILENT);
   }
 
-  /** The explosion. strength: charge at release, 0..1. */
+  /**
+   * The explosion. strength: charge at release, 0..1. A weak one is quieter,
+   * duller and a little higher, as a smaller bang would be.
+   */
   release(kind: SoundKind, strength: number): void {
-    const s = 0.45 + 0.55 * clamp01(strength);
-    // The thump under all of them.
-    this.drop(kind === "lightning" ? 110 : 170, 34, 0.55 * s + 0.15, 1.1 * s);
-    switch (kind) {
-      case "rasengan":
-        this.sweep("bandpass", [500, 3200, 260], 1.0, 1.5 * s, 1.1);
-        this.sweep("lowpass", [1800, 500, 90], 0.8, 0.7 * s);
-        break;
-      case "fire":
-        this.sweep("lowpass", [4500, 900, 110], 1.1, 1.3 * s);
-        break;
-      case "bluefire":
-        this.sweep("lowpass", [7500, 1500, 150], 0.95, 1.1 * s);
-        break;
-      case "lightning":
-        // A sharp crack, then thunder rolling off.
-        this.sweep("highpass", [3500, 1800, 900], 0.14, 1.6 * s);
-        this.sweep("lowpass", [2600, 500, 70], 1.3, 1.2 * s);
-        break;
-    }
+    const { ctx } = this;
+    const s = clamp01(strength);
+    const n = ctx.createBufferSource();
+    n.buffer = this.blast(kind);
+    n.playbackRate.value = (1.14 - 0.16 * s) * (0.97 + 0.06 * Math.random());
+    const dull = ctx.createBiquadFilter();
+    dull.type = "lowpass";
+    dull.Q.value = 0.5;
+    dull.frequency.value = 1800 * 2 ** (3.2 * s);
+    const g = ctx.createGain();
+    g.gain.value = 0.55 + 0.75 * s;
+    n.connect(dull).connect(g).connect(this.out);
+    n.start();
   }
 
-  /** A sine falling in pitch: a drum-like thump. */
-  private drop(from: number, to: number, seconds: number, level: number) {
-    const t = this.ctx.currentTime;
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.frequency.setValueAtTime(from, t);
-    o.frequency.exponentialRampToValueAtTime(to, t + seconds * 0.6);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(level, t + 0.005);
-    g.gain.exponentialRampToValueAtTime(0.001, t + seconds);
-    o.connect(g).connect(this.out);
-    o.start(t);
-    o.stop(t + seconds + 0.05);
+  /** Hands over an explosion rendered elsewhere (see blast.worker.ts). */
+  setBlast(kind: SoundKind, sides: Sides): AudioBuffer {
+    const buf = this.ctx.createBuffer(2, sides[0].length, this.ctx.sampleRate);
+    sides.forEach((s, i) => buf.copyToChannel(s, i));
+    this.blasts.set(kind, buf);
+    return buf;
   }
 
-  /** A noise burst through a filter that glides through three frequencies. */
-  private sweep(type: BiquadFilterType, hz: [number, number, number], seconds: number, level: number, q = 0.7) {
-    const t = this.ctx.currentTime;
-    const n = this.ctx.createBufferSource();
-    const f = this.ctx.createBiquadFilter();
-    const g = this.ctx.createGain();
-    n.buffer = this.noise;
-    f.type = type;
-    f.Q.value = q;
-    f.frequency.setValueAtTime(hz[0], t);
-    f.frequency.exponentialRampToValueAtTime(hz[1], t + seconds * 0.25);
-    f.frequency.exponentialRampToValueAtTime(hz[2], t + seconds);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(level, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.001, t + seconds);
-    n.connect(f).connect(g).connect(this.out);
-    n.start(t, Math.random());
-    n.stop(t + seconds + 0.05);
+  /** Rendered here only if it's needed before the worker has delivered it. */
+  private blast(kind: SoundKind): AudioBuffer {
+    return this.blasts.get(kind) ?? this.setBlast(kind, renderBlast(kind, this.ctx.sampleRate));
   }
 }
 
