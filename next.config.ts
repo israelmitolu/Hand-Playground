@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { BASE_PATH } from "./lib/base";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -7,6 +8,8 @@ const nextConfig: NextConfig = {
   // static export ignores next.config headers(); scripts/serve-static.mjs
   // applies the same file locally.
   output: "export",
+  // Served from labs.mitolu.dev/hand-playground (the lab forwards it here).
+  basePath: BASE_PATH,
 };
 
 export default nextConfig;

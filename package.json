@@ -8,7 +8,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/nest-export.mjs",
     "preview": "node scripts/serve-static.mjs",
     "lint": "eslint . && tsc --noEmit",
     "shots": "node scripts/screenshot.mjs",

@@ -9,7 +9,7 @@ also blocks the usage stats MediaPipe tries to send to Google.
 
 ```sh
 pnpm install        # also copies the MediaPipe WASM into public/mediapipe
-pnpm dev            # http://localhost:3000
+pnpm dev            # http://localhost:3000/hand-playground
 ```
 
 Effects: Rasengan, Fire, Blue fire, Chidori and Particles (keys 1–5). The first
@@ -41,19 +41,23 @@ node scripts/bundle-size.mjs   # initial vs lazy JS, after a build
 ## Deploy (Vercel)
 
 The site is a static export (`output: "export"`); there is no server code.
+It lives at **labs.mitolu.dev/hand-playground**: this repo has its own Vercel
+project, and the lab (mitolu-labs, `vercel.json`) forwards that path to it. So
+everything sits under `/hand-playground` (`BASE_PATH` in `lib/base.ts`), and the
+project's own `/` redirects there.
 
-1. Push to GitHub and import the repo in Vercel. It detects Next.js and pnpm;
-   no environment variables are needed. `pnpm install` runs the postinstall
+1. Push to GitHub and import the repo in Vercel. `vercel.json` sets the build
+   up as plain static files from `out/`; no environment variables are needed. `pnpm install` runs the postinstall
    that copies the MediaPipe WASM into `public/`.
 2. `vercel.json` sets the headers, because a static export ignores
    `next.config` headers:
    - `Permissions-Policy: camera=(self)`, everything else off;
    - a CSP with `connect-src 'self'` (and `'wasm-unsafe-eval'` for MediaPipe);
    - a one-week cache on the model and WASM, a one-year immutable cache on
-     `/_next/static`.
+     `/hand-playground/_next/static`.
 3. After the first deploy, check:
-   - `curl -sI https://<your-domain>/` shows the CSP and Permissions-Policy;
-   - `curl -sI https://<your-domain>/mediapipe/wasm/vision_wasm_internal.wasm`
+   - `curl -sI https://labs.mitolu.dev/hand-playground` shows the CSP and Permissions-Policy;
+   - `curl -sI https://labs.mitolu.dev/hand-playground/mediapipe/wasm/vision_wasm_internal.wasm`
      shows `application/wasm` and a compressed `content-encoding`;
    - the camera starts on a phone (HTTPS is required; Vercel provides it);
    - the console's only CSP error is the blocked `odml.pa.googleapis.com` request.

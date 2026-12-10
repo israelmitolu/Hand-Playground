@@ -1,4 +1,4 @@
-// Serves the static export (out/) with the headers from vercel.json, so a local
+// Serves the static export (out/) with the headers and redirects from vercel.json, so a local
 // run sees the same CSP, camera policy and caching as the deployed site.
 //   pnpm build && pnpm preview [--port 4173]
 // Only the source patterns vercel.json uses are supported: literal paths with
@@ -12,8 +12,8 @@ const out = join(root, "out");
 const args = process.argv.slice(2);
 const port = Number(args[args.indexOf("--port") + 1]) || Number(process.env.PORT) || 4173;
 
-if (!existsSync(join(out, "index.html"))) {
-  console.error("[serve-static] out/index.html missing: run pnpm build first");
+if (!existsSync(join(out, "404.html"))) {
+  console.error("[serve-static] out/ is missing or incomplete: run pnpm build first");
   process.exit(1);
 }
 
@@ -47,7 +47,9 @@ function resolve(pathname) {
 }
 
 createServer((req, res) => {
-  const { pathname } = new URL(req.url ?? "/", "http://localhost");
+  const { pathname, search } = new URL(req.url ?? "/", "http://localhost");
+  const redirect = config.redirects?.find((r) => r.source === pathname);
+  if (redirect) return res.writeHead(307, { Location: redirect.destination + search }).end();
   for (const rule of rules) {
     if (rule.re.test(pathname)) for (const { key, value } of rule.headers) res.setHeader(key, value);
   }

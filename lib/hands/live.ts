@@ -1,3 +1,4 @@
+import { BASE_PATH } from "../base";
 import { CameraError, openCamera, stopStream } from "./camera";
 import { trackerStats } from "./latest";
 import type { HandSource } from "./source";
@@ -5,8 +6,8 @@ import { HandTracker } from "./tracker";
 import type { HandFrame } from "./types";
 import { RateMeter } from "../perf/fps";
 
-const WASM_BASE = "/mediapipe/wasm";
-const MODEL_PATH = "/models/hand_landmarker.task";
+const WASM_BASE = `${BASE_PATH}/mediapipe/wasm`;
+const MODEL_PATH = `${BASE_PATH}/models/hand_landmarker.task`;
 
 type VideoWithRVFC = HTMLVideoElement & {
   requestVideoFrameCallback?: (cb: (now: number) => void) => number;

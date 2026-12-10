@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { BASE_PATH } from "@/lib/base";
 import { classifyCameraError } from "@/lib/hands/camera";
 import { parseRecording, Recorder, RecordingError, type Recording } from "@/lib/hands/recording";
 import { runSession, type Session } from "@/lib/hands/session";
 import type { HandSource } from "@/lib/hands/source";
 import { useUI, type SourceLabel } from "@/lib/store";
 
-const DEMO_URL = "/replays/demo.json";
+const DEMO_URL = `${BASE_PATH}/replays/demo.json`;
 /** One big hand, for the homepage. */
-const INTRO_URL = "/replays/intro.json";
+const INTRO_URL = `${BASE_PATH}/replays/intro.json`;
 /** Reduced motion: the homepage holds this moment (ms), an open hand. */
 const INTRO_STILL = 2000;
 

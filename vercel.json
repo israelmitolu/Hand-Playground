@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
+  "framework": null,
+  "outputDirectory": "out",
+  "redirects": [{ "source": "/", "destination": "/hand-playground", "permanent": false }],
   "headers": [
     {
       "source": "/(.*)",
@@ -28,7 +30,7 @@
       ]
     },
     {
-      "source": "/_next/static/(.*)",
+      "source": "/hand-playground/_next/static/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -37,7 +39,7 @@
       ]
     },
     {
-      "source": "/(models|mediapipe)/(.*)",
+      "source": "/hand-playground/(models|mediapipe)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -46,7 +48,7 @@
       ]
     },
     {
-      "source": "/replays/(.*)",
+      "source": "/hand-playground/replays/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
