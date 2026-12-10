@@ -2,11 +2,14 @@
   "name": "hand-playground",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "preview": "node scripts/serve-static.mjs",
     "lint": "eslint . && tsc --noEmit",
     "shots": "node scripts/screenshot.mjs",
     "postinstall": "node scripts/copy-mediapipe.mjs",

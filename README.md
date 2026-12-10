@@ -1,7 +1,9 @@
 # Hand playground
 
-Move particles of light with your hands, using your webcam. Hand tracking
-runs in the browser with MediaPipe; no video leaves the tab.
+Anime-style effects (Rasengan, fire, lightning) that follow your hands, using
+your webcam. Hand tracking runs in the browser with MediaPipe; no video leaves
+the tab. The Content Security Policy only allows requests to this site, which
+also blocks the usage stats MediaPipe tries to send to Google.
 
 ## Run
 
@@ -28,11 +30,34 @@ synthetic demo without a camera. `&at=3200` starts the demo 3.2 s in.
 ```sh
 pnpm lint           # eslint + tsc --noEmit
 pnpm test           # vitest (add --silent=false to see [measured] lines)
-pnpm build
+pnpm build            # static export into out/
+pnpm preview          # serves out/ with vercel.json's headers on :4173
 pnpm shots --slice N   # screenshots at 390px and 1440px into docs/screenshots/slice-N
                        # [--only a,b] [--effect lightning] [--software for SwiftShader]
 node scripts/bundle-size.mjs   # initial vs lazy JS, after a build
 ```
+
+## Deploy (Vercel)
+
+The site is a static export (`output: "export"`); there is no server code.
+
+1. Push to GitHub and import the repo in Vercel. It detects Next.js and pnpm;
+   no environment variables are needed. `pnpm install` runs the postinstall
+   that copies the MediaPipe WASM into `public/`.
+2. `vercel.json` sets the headers, because a static export ignores
+   `next.config` headers:
+   - `Permissions-Policy: camera=(self)`, everything else off;
+   - a CSP with `connect-src 'self'` (and `'wasm-unsafe-eval'` for MediaPipe);
+   - a one-week cache on the model and WASM, a one-year immutable cache on
+     `/_next/static`.
+3. After the first deploy, check:
+   - `curl -sI https://<your-domain>/` shows the CSP and Permissions-Policy;
+   - `curl -sI https://<your-domain>/mediapipe/wasm/vision_wasm_internal.wasm`
+     shows `application/wasm` and a compressed `content-encoding`;
+   - the camera starts on a phone (HTTPS is required; Vercel provides it);
+   - the console's only CSP error is the blocked `odml.pa.googleapis.com` request.
+
+`docs/DEMO_CLIP.md` is the checklist for recording the portfolio clip.
 
 ## Layout
 

@@ -7,7 +7,7 @@ const sans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", di
 
 export const metadata: Metadata = {
   title: "Hand playground",
-  description: "Move particles of light with your hands. Hand tracking runs entirely in your browser.",
+  description: "Anime-style hand effects from your webcam: Rasengan, fire, lightning. Hand tracking runs in your browser; no video is uploaded.",
 };
 
 export const viewport: Viewport = {

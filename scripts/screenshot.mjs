@@ -1,4 +1,6 @@
-// Screenshots every scenario at 390px and 1440px against a production build.
+// Screenshots every scenario at 390px and 1440px against the static export
+// (out/), served with vercel.json's headers, so the CSP and camera policy are live.
+// A Content Security Policy violation fails the scenario.
 //   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect rasengan|fire|bluefire|lightning|light]
 // Uses Chromium's fake camera (a synthetic test pattern, no hand in it).
 // WebGL runs on this machine's GPU through ANGLE's OpenGL backend; the GPU in
@@ -31,6 +33,9 @@ const PORT = await new Promise((resolve, reject) => {
 const BASE = `http://localhost:${PORT}`;
 const outDir = join(new URL("..", import.meta.url).pathname, "docs/screenshots", `slice-${slice}`);
 mkdirSync(outDir, { recursive: true });
+
+/** MediaPipe's usage logging endpoint, blocked by the CSP's connect-src 'self'. */
+const TELEMETRY_HOST = "odml.pa.googleapis.com";
 
 const VIEWPORTS = [
   { name: "390", width: 390, height: 844 },
@@ -251,9 +256,9 @@ async function waitForServer() {
   throw new Error("server did not start");
 }
 
-// Run next directly in its own process group so the whole tree can be killed.
-const nextBin = join(new URL("..", import.meta.url).pathname, "node_modules/.bin/next");
-const server = spawn(nextBin, ["start", "-p", String(PORT)], { stdio: "ignore", detached: true });
+// The static server runs in its own process group so the whole tree can be killed.
+const serveScript = join(new URL("..", import.meta.url).pathname, "scripts/serve-static.mjs");
+const server = spawn(process.execPath, [serveScript, "--port", String(PORT)], { stdio: "ignore", detached: true });
 const stopServer = () => {
   try {
     process.kill(-server.pid, "SIGTERM");
@@ -297,9 +302,13 @@ try {
       if (sc.route) await ctx.route(sc.route, (r) => r.abort());
       const page = await ctx.newPage();
       const problems = [];
+      let cspViolation = false;
       page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
       page.on("console", (m) => {
         if (m.type() === "error" || m.type() === "warning") problems.push(`${m.type()}: ${m.text()}`);
+        // MediaPipe posts usage stats to Google (no frames); the CSP blocks that on
+        // purpose. Any other violation means the policy broke something.
+        if (/Content Security Policy/i.test(m.text()) && !m.text().includes(TELEMETRY_HOST)) cspViolation = true;
       });
       try {
         const url = effect ? `${sc.url}${sc.url.includes("?") ? "&" : "?"}effect=${effect}` : sc.url;
@@ -313,6 +322,10 @@ try {
       } catch (e) {
         failed = true;
         console.log(`✗ ${sc.name} @ ${vp.name}: ${e.message.split("\n")[0]}`);
+      }
+      if (cspViolation) {
+        failed = true;
+        console.log(`✗ ${sc.name} @ ${vp.name}: Content Security Policy violation`);
       }
       for (const p of problems) console.log(`    ${p.slice(0, 240)}`);
       await ctx.close();

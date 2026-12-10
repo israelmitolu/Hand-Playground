@@ -674,3 +674,64 @@ Feedback after 3d: "looks good", with three changes. Lightning should be normal 
 - **"Normal lightning colour" is my reading.** If yellow was meant, it is a quick swap.
 - **The Lightning burst is still heavy at full size.** The recolour didn't change its thickness.
 - **A relaxed hand in Fire now shows no fire at all.** That may feel empty between gestures.
+
+## Slice 5: deploy prep and the demo-clip checklist
+
+### What shipped
+
+- **Static export** (`output: "export"`): `pnpm build` writes `out/` (32 files). There is no server code, so there's nothing to run at request time.
+- **`vercel.json` headers**, because a static export ignores `next.config` `headers()` (Next 16 docs, "Static Exports › Unsupported Features"):
+  - `Permissions-Policy: camera=(self)`, with microphone, geolocation and display-capture off;
+  - a Content Security Policy: `default-src 'self'`, `connect-src 'self'`, `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'`, no objects, no framing, no form posts;
+  - `Referrer-Policy: no-referrer`, `nosniff`, `COOP: same-origin`;
+  - caching: a year, immutable, on `/_next/static`; a week plus stale-while-revalidate on the model and WASM (their paths aren't content-hashed); an hour on the replay.
+- **`scripts/serve-static.mjs` and `pnpm preview`:** serves `out/` with the headers read from `vercel.json`, so local runs see the deployed policy.
+- **The screenshot harness now runs against that server** instead of `next start`. Any CSP violation fails a scenario, except the one known below.
+- **`docs/DEMO_CLIP.md`:** setup, capture settings, a timed shot list, fallback and reduced-motion takes, a real-device numbers take, cut lengths and aspect ratios, and captions.
+- **README deploy section** with post-deploy checks. The page description now matches the effects.
+
+### Decisions
+
+- **The CSP is a privacy feature, not just hardening.** "No video is uploaded" was a promise in code review; with `connect-src 'self'` the browser enforces that the page can't send anything to another origin. `'unsafe-inline'` stays in `script-src` because a static export inlines Next's bootstrap scripts and has no per-request nonce. There's no user-generated content to inject, so the risk that leaves is small. The policy's job here is the network lockdown.
+- **`'wasm-unsafe-eval'` rather than `'unsafe-eval'`:** MediaPipe's WASM compiles under the narrower keyword. Live tracking, recording and every error state pass with it.
+- **No `packageManager` pin.** This machine has pnpm 12.18.0; I couldn't verify that Vercel provides pnpm 12, and the lockfile (v9) installs with its default pnpm. Pinning risked a failed first deploy for no gain.
+
+### Alternatives rejected
+
+- **Keeping a Node server (`next start`)** and setting headers in `next.config`: it adds a runtime for an app that has none.
+- **A hash-based CSP** (hashing the inline scripts at build time): stricter, but it would need rewriting on every build and could break silently. Not worth it for a page with no user content.
+- **Patching MediaPipe to turn its logging off** (see below): it would mean reaching into minified private fields. The CSP block is simpler.
+
+### What failed or surprised me
+
+1. **MediaPipe Tasks sends usage logs to Google.** The first run with the CSP flagged a blocked `POST https://odml.pa.googleapis.com/v1/log` in 10 of 54 shots. Reading `vision_bundle.mjs` (tasks-vision 1.3.0):
+   - every task creates a logger that batches usage events (task type such as `HandLandmarker`, running mode, latency and counts) as protobuf;
+   - it posts them with an API key every 60 s and on `close()`;
+   - it has no option to turn it off;
+   - it sends no frames or landmarks that I could see.
+
+   Every earlier slice sent these. The error states showed it because they `close()` the tracker straight after loading it; a live session would send after a minute. The CSP now blocks it. On the first failure the logger records an error and stops its timer, so each session shows one console error and makes no further attempts.
+2. **`pkill -f <pattern>` killed my own shell** twice, because the shell's command line contained the pattern. I now find processes by port.
+
+### Measured
+
+- **Screenshot suite** against `out/` with the headers on, on the Intel UHD 630: all 27 scenarios pass at 390×844 and 1440×900. The only CSP violation is the MediaPipe log request, which is expected. In the fake-camera live shot, the tracker ran on the GPU delegate at 20 fps with 17.5 ms inference. These are headless fake-camera numbers, not a real device.
+- **Bundle:** initial JS 184.9 KiB gzip; scene chunk 291.5 KiB gzip (`scripts/bundle-size.mjs`). The export didn't change them.
+- **Deployed size:** `out/` is 24.2 MiB, and almost all of it loads only after "Start camera":
+
+  | File | Raw | gzip -9 | brotli 11 |
+  | --- | --- | --- | --- |
+  | `vision_wasm_internal.wasm` | 14.24 MiB | 4.05 MiB | 2.84 MiB |
+  | `hand_landmarker.task` | 7.46 MiB | 5.55 MiB | 5.12 MiB |
+  | `vision_wasm_internal.js` | 0.32 MiB | 0.08 MiB | 0.06 MiB |
+  | `demo.json` | 0.30 MiB | 0.09 MiB | 0.06 MiB |
+
+  Starting the camera downloads about 8 MiB with brotli. These are local compression measurements; Vercel's actual transfer sizes need checking after deploy.
+- **Needs real-device measurement:** FPS, tracker rate and inference time on a real camera and a phone. `DEMO_CLIP.md` has a numbers take for this.
+
+### What looks off
+
+- **Nothing has been deployed.** The Vercel config is untested on Vercel itself: whether it picks up `vercel.json` headers for a static Next export as expected, whether it compresses `.wasm` and `.task`, and which pnpm it uses. The README lists the checks to run after the first deploy.
+- **Users will see one red console error** for the blocked MediaPipe request. It's harmless, but anyone opening DevTools will notice it.
+- **The model isn't compressible** (5.1 MiB even with brotli), so the first camera start on a slow phone connection will take a while. The intro's demo hides some of it, but there's no progress indicator for the download.
+- **Carried over:** the demo still passes behind the headline, and nothing has been tried with a real hand on the deployed build.
