@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   title: "Hand Playground: hold fire and lightning in your hand",
   description: "Anime-style hand effects from your webcam: Rasengan, fire, Chidori. Hand tracking runs in your browser; no video is uploaded.",
   // It also answers on its own vercel.app address; this is the one to share.
-  alternates: { canonical: `https://labs.mitolu.dev${BASE_PATH}` },
+  alternates: { canonical: `https://lab.mitolu.dev${BASE_PATH}` },
 };
 
 export const viewport: Viewport = {

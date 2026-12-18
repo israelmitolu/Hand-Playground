@@ -41,7 +41,7 @@ node scripts/bundle-size.mjs   # initial vs lazy JS, after a build
 ## Deploy (Vercel)
 
 The site is a static export (`output: "export"`); there is no server code.
-It lives at **labs.mitolu.dev/hand-playground**: this repo has its own Vercel
+It lives at **lab.mitolu.dev/hand-playground**: this repo has its own Vercel
 project, and the lab (mitolu-labs, `vercel.json`) forwards that path to it. So
 everything sits under `/hand-playground` (`BASE_PATH` in `lib/base.ts`), and the
 project's own `/` redirects there.
@@ -58,8 +58,8 @@ project's own `/` redirects there.
    - a one-week cache on the model and WASM, a one-year immutable cache on
      `/hand-playground/_next/static`.
 3. After the first deploy, check:
-   - `curl -sI https://labs.mitolu.dev/hand-playground` shows the CSP and Permissions-Policy;
-   - `curl -sI https://labs.mitolu.dev/hand-playground/mediapipe/wasm/vision_wasm_internal.wasm`
+   - `curl -sI https://lab.mitolu.dev/hand-playground` shows the CSP and Permissions-Policy;
+   - `curl -sI https://lab.mitolu.dev/hand-playground/mediapipe/wasm/vision_wasm_internal.wasm`
      shows `application/wasm` and a compressed `content-encoding`;
    - the camera starts on a phone (HTTPS is required; Vercel provides it);
    - the console's only CSP error is the blocked `odml.pa.googleapis.com` request.

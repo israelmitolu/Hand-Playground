@@ -924,11 +924,11 @@ My notes after slice 8: the fonts and interface are very good now, but there wer
 
 ## After slice 9: served from the lab
 
-The playground now lives at labs.mitolu.dev/hand-playground, next to the other experiments.
+The playground now lives at lab.mitolu.dev/hand-playground, next to the other experiments.
 
 - **Decision:** it keeps its own repo and Vercel project, and the lab forwards the path to it. Next.js's `basePath` covers the app's own files; the model, the MediaPipe runtime and the two replays add the prefix themselves (`lib/base.ts`). The build moves the export into `out/hand-playground/`, so files sit where their URLs say.
 - **Rejected:** its own subdomain. It needed no code changes, but one address for the whole lab is easier to share.
-- **Cost:** browsers grant the camera per site, so allowing it here allows it for all of labs.mitolu.dev.
+- **Cost:** browsers grant the camera per site, so allowing it here allows it for all of lab.mitolu.dev.
 - **What looks off:** the `record` screenshot scenario fails at 390px, because the download never starts. It failed the same way before this change.
 
 ## Slice 10: the first load on a slow connection
