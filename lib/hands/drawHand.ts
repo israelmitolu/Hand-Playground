@@ -1,60 +1,54 @@
-import { LM } from "../hands/skeleton";
+import { LM } from "./skeleton";
+import type { Point3 } from "./types";
 
 /**
- * A cel-shaded cartoon glove drawn from 21 hand landmarks: what stands in for
- * the visitor's hand when there is no camera picture. Framework-free; the
- * caller supplies points in canvas pixels (z in the same scale, smaller is
- * nearer, as MediaPipe has it).
+ * A plain hand drawn from 21 landmarks: what stands in for the visitor's when
+ * there is no camera picture, and what shows them a gesture. Deliberately
+ * neutral, a shape and a line, so the light in it is what you look at.
+ * Framework-free; the caller supplies points in canvas pixels (z in the same
+ * scale, smaller is nearer, as MediaPipe has it).
  */
+export type HandPoint = Point3;
 
-export interface GlovePoint {
-  x: number;
-  y: number;
-  z: number;
-}
-
-export interface GloveColors {
+export interface HandColors {
   line: string;
-  shade: string;
-  light: string;
-  cuff: string;
-  cuffShade: string;
+  fill: string;
 }
 
 type Circle = { x: number; y: number; r: number };
 
 /** Finger chains, knuckle to tip, with radii in palm lengths. */
-const FINGER_R = [0.175, 0.175, 0.165, 0.15];
-const THUMB_R = [0.2, 0.195, 0.18, 0.16];
+const FINGER_R = [0.15, 0.145, 0.135, 0.12];
+const THUMB_R = [0.18, 0.17, 0.155, 0.135];
 const FINGERS = [LM.PINKY_MCP, LM.RING_MCP, LM.MIDDLE_MCP, LM.INDEX_MCP];
-const OUTLINE = 0.045;
+const OUTLINE = 0.04;
 
-const at = (p: GlovePoint, r: number): Circle => ({ x: p.x, y: p.y, r });
-const mix = (a: GlovePoint, b: GlovePoint, k: number): GlovePoint => ({
+const at = (p: HandPoint, r: number): Circle => ({ x: p.x, y: p.y, r });
+const mix = (a: HandPoint, b: HandPoint, k: number): HandPoint => ({
   x: a.x + (b.x - a.x) * k,
   y: a.y + (b.y - a.y) * k,
   z: a.z + (b.z - a.z) * k,
 });
 
 /** Fills a chain of circles joined by their outer tangents: a tapered, jointed limb. */
-function limb(ctx: CanvasRenderingContext2D, cs: Circle[], grow = 0, dx = 0, dy = 0, scale = 1) {
+function limb(ctx: CanvasRenderingContext2D, cs: Circle[], grow = 0) {
   cs.forEach((c, i) => {
-    const r = c.r * scale + grow;
+    const r = c.r + grow;
     ctx.beginPath();
-    ctx.arc(c.x + dx, c.y + dy, r, 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
     ctx.fill();
     const n = cs[i + 1];
     if (!n) return;
     const d = Math.hypot(n.x - c.x, n.y - c.y);
     if (d < 1e-3) return;
-    const r2 = n.r * scale + grow;
+    const r2 = n.r + grow;
     const a = Math.atan2(n.y - c.y, n.x - c.x);
     const b = Math.acos(Math.max(-1, Math.min(1, (r - r2) / d)));
     ctx.beginPath();
-    ctx.moveTo(c.x + dx + r * Math.cos(a + b), c.y + dy + r * Math.sin(a + b));
-    ctx.lineTo(n.x + dx + r2 * Math.cos(a + b), n.y + dy + r2 * Math.sin(a + b));
-    ctx.lineTo(n.x + dx + r2 * Math.cos(a - b), n.y + dy + r2 * Math.sin(a - b));
-    ctx.lineTo(c.x + dx + r * Math.cos(a - b), c.y + dy + r * Math.sin(a - b));
+    ctx.moveTo(c.x + r * Math.cos(a + b), c.y + r * Math.sin(a + b));
+    ctx.lineTo(n.x + r2 * Math.cos(a + b), n.y + r2 * Math.sin(a + b));
+    ctx.lineTo(n.x + r2 * Math.cos(a - b), n.y + r2 * Math.sin(a - b));
+    ctx.lineTo(c.x + r * Math.cos(a - b), c.y + r * Math.sin(a - b));
     ctx.fill();
   });
 }
@@ -87,7 +81,8 @@ function hull(ctx: CanvasRenderingContext2D, cs: Circle[], grow = 0) {
   ctx.fill();
 }
 
-export function drawGlove(ctx: CanvasRenderingContext2D, lm: readonly GlovePoint[], colors: GloveColors) {
+/** Draws a hand from 21 landmarks: one flat shape per finger, edged with a bright line. */
+export function drawHand(ctx: CanvasRenderingContext2D, lm: readonly HandPoint[], colors: HandColors) {
   if (lm.length < 21) return;
   const p = (i: number) => lm[i]!;
   const wrist = p(LM.WRIST);
@@ -96,21 +91,11 @@ export function drawGlove(ctx: CanvasRenderingContext2D, lm: readonly GlovePoint
   const S = Math.hypot(mid.x - wrist.x, mid.y - wrist.y, (mid.z - wrist.z) * 0.7);
   if (S < 4) return;
   const o = OUTLINE * S;
-  // Light from the upper left of the picture.
-  const lx = -0.035 * S;
-  const ly = -0.05 * S;
-
   const paint = (fill: string, fn: () => void) => {
     ctx.fillStyle = fill;
     fn();
   };
-  const shadedLimb = (cs: Circle[], root: Circle[] = []) => {
-    paint(colors.line, () => limb(ctx, cs, o));
-    paint(colors.shade, () => limb(ctx, [...root, ...cs]));
-    paint(colors.light, () => limb(ctx, [...root, ...cs], 0, lx, ly, 0.74));
-  };
 
-  // Cuff: a flared sleeve below the wrist, with a rolled band at its end.
   const down = Math.atan2(wrist.y - mid.y, wrist.x - mid.x);
   const ux = Math.cos(down);
   const uy = Math.sin(down);
@@ -121,28 +106,17 @@ export function drawGlove(ctx: CanvasRenderingContext2D, lm: readonly GlovePoint
     { x: wrist.x + ux * along * S - uy * half * S, y: wrist.y + uy * along * S + ux * half * S, r: r * S },
     { x: wrist.x + ux * along * S + uy * half * S, y: wrist.y + uy * along * S - ux * half * S, r: r * S },
   ];
-  const sleeve = [...bar(0.0, wide * 0.55, 0.12), ...bar(0.34, wide * 0.8, 0.1)];
-  const band = bar(0.42, wide, 0.12);
-  paint(colors.line, () => hull(ctx, sleeve, o));
-  paint(colors.shade, () => hull(ctx, sleeve));
-
   const palm = [
-    ...bar(-0.08, wide * 0.45, 0.16),
+    ...bar(0.16, wide * 0.45, 0.14),
     at(mix(wrist, p(LM.THUMB_CMC), 0.8), 0.17 * S),
     at(p(LM.INDEX_MCP), 0.165 * S),
     at(p(LM.MIDDLE_MCP), 0.165 * S),
     at(p(LM.RING_MCP), 0.165 * S),
     at(p(LM.PINKY_MCP), 0.165 * S),
   ];
-  const c = mix(wrist, mid, 0.55);
-  const drawPalm = () => {
-    paint(colors.line, () => hull(ctx, palm, o));
-    paint(colors.shade, () => hull(ctx, palm));
-    paint(colors.light, () => hull(ctx, palm.map((q) => ({ x: c.x + (q.x - c.x) * 0.88 + lx, y: c.y + (q.y - c.y) * 0.88 + ly, r: q.r * 0.8 }))));
-  };
 
   // Fingers, farthest first. A finger's fill starts inside the palm, so no
-  // outline crosses the knuckle where the two join.
+  // line crosses the knuckle where the two join.
   const chains = [
     ...FINGERS.map((m) => ({
       joints: [p(m), p(m + 1), p(m + 2), p(m + 3)],
@@ -152,12 +126,11 @@ export function drawGlove(ctx: CanvasRenderingContext2D, lm: readonly GlovePoint
     { joints: [p(1), p(2), p(3), p(4)], radii: THUMB_R, root: mix(p(1), p(LM.RING_MCP), 0.25) },
   ].sort((a, b) => b.joints[3]!.z + b.joints[2]!.z - (a.joints[3]!.z + a.joints[2]!.z));
 
-  drawPalm();
+  paint(colors.line, () => hull(ctx, palm, o));
+  paint(colors.fill, () => hull(ctx, palm));
   for (const f of chains) {
-    shadedLimb(f.joints.map((j, i) => at(j, f.radii[i]! * S)), [at(f.root, f.radii[0]! * 0.9 * S)]);
+    const cs = f.joints.map((j, i) => at(j, f.radii[i]! * S));
+    paint(colors.line, () => limb(ctx, cs, o));
+    paint(colors.fill, () => limb(ctx, [at(f.root, f.radii[0]! * 0.9 * S), ...cs]));
   }
-
-  paint(colors.line, () => limb(ctx, band, o));
-  paint(colors.cuffShade, () => limb(ctx, band));
-  paint(colors.cuff, () => limb(ctx, band, 0, lx * 0.6, ly * 0.6, 0.7));
 }

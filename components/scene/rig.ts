@@ -9,8 +9,11 @@ import { sceneStats } from "@/lib/particles/stats";
 import { audioContext } from "@/lib/sfx/context";
 import type { Sides } from "@/lib/sfx/blast";
 import { SoundEngine, type Levels, type SoundKind } from "@/lib/sfx/engine";
+import { pointerState } from "@/lib/hands/pointer";
 import { useUI } from "@/lib/store";
-import { FistCharge, SHOCK_LIFE, type Blast } from "@/lib/vfx/handFx";
+import { acting } from "@/lib/vfx/acting";
+import { SHOCK_LIFE, type FistCharge, type Blast } from "@/lib/vfx/handFx";
+import type { WandController } from "@/lib/vfx/spells";
 import { CHARGE_FRAG, SHOCK_FRAG, VFX_VERT } from "./toonShaders";
 
 /** What every effect is built from: quads, palettes, shockwaves, the impact frame, sound and the per-frame loop. */
@@ -72,12 +75,15 @@ export const u = (m: THREE.Mesh) => (m.material as THREE.ShaderMaterial).uniform
  */
 export function impact(strength = 1) {
   const ui = useUI.getState();
-  // Nor on the homepage: the copy and buttons shouldn't flash and jump.
-  if (ui.reducedMotion || ui.backdrop) return;
+  // On the homepage only for the visitor's own: it shouldn't flash and jump by itself.
+  if (ui.reducedMotion || (ui.backdrop && !pointerState.driving)) return;
   const stage = document.querySelector<HTMLElement>(".stage");
   if (!stage) return;
-  stage.dataset.impact = "true";
-  window.setTimeout(() => delete stage.dataset.impact, 90);
+  // A mouse flicks the wand far more often than a hand does: on the homepage a bolt only shakes the page.
+  if (!ui.backdrop || strength > 0.5) {
+    stage.dataset.impact = "true";
+    window.setTimeout(() => delete stage.dataset.impact, 90);
+  }
   const a = 7 * strength;
   stage.animate(
     [
@@ -95,10 +101,10 @@ export function impact(strength = 1) {
 export function stepForces(forces: HandForces, delta: number, size: { width: number; height: number }) {
   const ui = useUI.getState();
   const dt = Math.min(delta, MAX_FRAME_DT);
-  forces.update(readFrame(), dt, size, { burst: !ui.reducedMotion, mirrored: ui.mirrored, backdrop: ui.backdrop });
+  forces.update(readFrame(), dt, size, { burst: !ui.reducedMotion, mirrored: ui.mirrored });
   sceneStats.bursts = forces.bursts;
-  // With reduced motion the homepage is a still picture.
-  return { dt, motion: ui.reducedMotion ? (ui.backdrop ? 0 : REDUCED_MOTION) : 1 };
+  // With reduced motion the homepage is a still picture until the visitor steers it.
+  return { dt, motion: ui.reducedMotion ? (ui.backdrop && !pointerState.driving ? 0 : REDUCED_MOTION) : 1 };
 }
 
 /** The explosions are rendered in a worker, so turning sound on doesn't stall the picture. */
@@ -143,7 +149,14 @@ export abstract class Rig {
     this.group.add(...meshes);
   }
   abstract frame(state: FrameState, delta: number): void;
+  /** Tells the rest of the page what this effect is doing (lib/vfx/acting.ts). */
+  protected act(charge: FistCharge, wand: WandController | null = null) {
+    acting.forces = this.forces;
+    acting.charge = charge;
+    acting.wand = wand;
+  }
   dispose() {
+    if (acting.forces === this.forces) acting.forces = acting.charge = acting.wand = null;
     engine?.sound.silence();
     for (const m of this.meshes) {
       m.geometry.dispose();

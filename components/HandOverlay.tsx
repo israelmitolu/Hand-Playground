@@ -1,23 +1,23 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { drawGlove, type GloveColors } from "@/lib/glove/draw";
+import { drawHand, type HandColors } from "@/lib/hands/drawHand";
 import { frameVersion, readFrame } from "@/lib/hands/latest";
-import { stageFit, toBox } from "@/lib/hands/mapping";
-import { INK, PAPER, WORLDS } from "@/lib/effects";
+import { fitTransform, toBox } from "@/lib/hands/mapping";
+import { mixHex, WORLDS } from "@/lib/effects";
 import { useUI, type Effect } from "@/lib/store";
 
-/** White cotton, shaded with the effect's own colour. */
-function gloveColors(effect: Effect): GloveColors {
-  const { ground, tone, shade } = WORLDS[effect];
-  return { line: INK, shade, light: PAPER, cuff: ground, cuffShade: tone };
+/** A dark hand edged in the effect's bright colour. */
+function handColors(effect: Effect): HandColors {
+  const { ground, disc } = WORLDS[effect];
+  return { line: ground, fill: mixHex(disc, ground, 0.16) };
 }
 
 /**
- * Replays have no camera picture, so the hands are drawn as gloves under the
- * effects: on the homepage, in the demo and for recordings.
+ * With no camera picture (the demo, a recording, or the picture switched off)
+ * the hands are drawn, under the effects.
  */
-export function GloveOverlay() {
+export function HandOverlay() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -32,8 +32,8 @@ export function GloveOverlay() {
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const { mirrored, backdrop, effect } = useUI.getState();
-      const key = `${frameVersion()} ${mirrored} ${backdrop} ${effect}`;
+      const { mirrored, effect } = useUI.getState();
+      const key = `${frameVersion()} ${mirrored} ${effect}`;
       if (!resized && key === drawn) return;
       drawn = key;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -46,12 +46,12 @@ export function GloveOverlay() {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const colors = gloveColors(effect);
+      const colors = handColors(effect);
       const frame = readFrame();
-      const fit = stageFit(frame.width, frame.height, w, h, mirrored, backdrop);
+      const fit = fitTransform(frame.width, frame.height, w, h, mirrored);
       for (const hand of frame.hands) {
         const pts = hand.landmarks.map((p) => ({ ...toBox(p.x, p.y, fit), z: p.z * fit.srcW * fit.scale }));
-        drawGlove(ctx, pts, colors);
+        drawHand(ctx, pts, colors);
       }
     };
     raf = requestAnimationFrame(draw);

@@ -6,7 +6,6 @@ import type { GestureFeatures } from "@/lib/hands/types";
 import { HandForces } from "@/lib/particles/handForces";
 import { boltStretch, findCircle, rayCircle, WandController, type TrailPoint } from "@/lib/vfx/spells";
 import demo from "@/public/replays/demo.json";
-import intro from "@/public/replays/intro.json";
 import spells from "@/public/replays/spells.json";
 
 const VIEW = { width: 1440, height: 900 };
@@ -60,13 +59,11 @@ describe("the pointing gesture", () => {
       expect(new Set(span.map((f) => f.hands[0]?.gesture))).toEqual(new Set([a.gesture]));
     }
   });
-  it("never turns up in the clips that don't point", () => {
-    for (const clip of [demo, intro]) {
-      const rec = parseRecording(clip);
-      const p = new HandPipeline();
-      const seen = rec.frames.flatMap((f) => p.process(decodeFrame(f, rec.width, rec.height)).hands.map((h) => h.gesture));
-      expect(seen).not.toContain("point");
-    }
+  it("never turns up in the clip that doesn't point", () => {
+    const rec = parseRecording(demo);
+    const p = new HandPipeline();
+    const seen = rec.frames.flatMap((f) => p.process(decodeFrame(f, rec.width, rec.height)).hands.map((h) => h.gesture));
+    expect(seen).not.toContain("point");
     expect(computeFeatures([], 1, 1).pinch).toBe(0);
   });
 });
@@ -83,7 +80,6 @@ describe("casting", () => {
   });
   it("casts nothing from other gestures", () => {
     expect(play(demo).casts).toEqual([]);
-    expect(play(intro).casts).toEqual([]);
   });
 });
 

@@ -1,13 +1,14 @@
-// Generates three SYNTHETIC clips: public/replays/demo.json (two hands, for
-// developing and testing without a camera) and public/replays/intro.json (one
-// big hand that holds, clenches and releases, for the homepage), and
-// public/replays/spells.json (one hand with a wand, for the Spells effect). It is a kinematic toy, not tracking output:
-// palm geometry is fixed, fingers bend at three joints, the thumb blends between
-// hand-placed keyframes, and Gaussian jitter imitates tracker noise. Depth (z)
+// Generates two SYNTHETIC clips: public/replays/demo.json (two hands, for
+// developing and testing without a camera) and public/replays/spells.json (one
+// hand with a wand, for the Spells effect). The hand is a kinematic toy
+// (lib/hands/poses.ts), and Gaussian jitter imitates tracker noise. Depth (z)
 // is only roughly consistent. The file says "source": "synthetic" and carries
 // annotations of the gesture each span is meant to show.
 //   node scripts/make-replay.mjs
 import { writeFileSync } from "node:fs";
+import { blendPose, placeHand, POSES } from "../lib/hands/poses.ts";
+
+const lerp = (a, b, k) => a + (b - a) * k;
 
 const FPS = 30;
 
@@ -21,77 +22,6 @@ const rand = () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 const gauss = () => Math.sqrt(-2 * Math.log(rand() || 1e-9)) * Math.cos(2 * Math.PI * rand());
-
-// ---- hand model, in palm units (wrist→middle MCP = 1). u toward thumb, v along fingers, w toward camera.
-const FINGERS = [
-  { mcp: [0.33, 0.92], splay: 0.1, len: [0.45, 0.26, 0.22] }, // index
-  { mcp: [0.0, 1.0], splay: 0.0, len: [0.5, 0.3, 0.23] }, // middle
-  { mcp: [-0.27, 0.94], splay: -0.08, len: [0.46, 0.28, 0.22] }, // ring
-  { mcp: [-0.5, 0.8], splay: -0.2, len: [0.36, 0.21, 0.19] }, // pinky
-];
-const JOINT_MAX = [75, 100, 70].map((d) => (d * Math.PI) / 180);
-const CMC = [0.22, 0.2, 0.02];
-const THUMB_OPEN = [[0.56, 0.37, 0.05], [0.81, 0.53, 0.05], [1.01, 0.69, 0.05]];
-const THUMB_FIST = [[0.42, 0.4, 0.12], [0.3, 0.62, 0.3], [0.08, 0.66, 0.4]];
-
-const POSES = {
-  open: { curl: [0.05, 0.05, 0.05, 0.08], spread: 1, thumb: { open: 1, fist: 0, pinch: 0 } },
-  relaxed: { curl: [0.45, 0.45, 0.45, 0.45], spread: 0.4, thumb: { open: 0.65, fist: 0.35, pinch: 0 } },
-  pinch: { curl: [0.6, 0.35, 0.38, 0.4], spread: 0.5, thumb: { open: 0, fist: 0, pinch: 1 } },
-  // Cupped round something the size of the palm.
-  hold: { curl: [0.12, 0.08, 0.1, 0.16], spread: 1.7, thumb: { open: 1, fist: 0, pinch: 0 } },
-  fist: { curl: [1, 1, 1, 1], spread: 0, thumb: { open: 0, fist: 1, pinch: 0 } },
-  // Two fingers up, as if holding a wand along them.
-  point: { curl: [0.03, 0.05, 1, 1], spread: 0, thumb: { open: 0, fist: 1, pinch: 0 } },
-};
-
-const lerp = (a, b, k) => a + (b - a) * k;
-const lerp3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
-const add3 = (a, b) => a.map((v, i) => v + b[i]);
-const scale3 = (a, k) => a.map((v) => v * k);
-
-function blendPose(a, b, k) {
-  return {
-    curl: a.curl.map((c, i) => lerp(c, b.curl[i], k)),
-    spread: lerp(a.spread, b.spread, k),
-    thumb: {
-      open: lerp(a.thumb.open, b.thumb.open, k),
-      fist: lerp(a.thumb.fist, b.thumb.fist, k),
-      pinch: lerp(a.thumb.pinch, b.thumb.pinch, k),
-    },
-  };
-}
-
-/** 21 points in palm units for a pose. */
-function handPoints(pose) {
-  const pts = new Array(21);
-  pts[0] = [0, 0, 0];
-  FINGERS.forEach((f, fi) => {
-    const splay = f.splay * pose.spread;
-    const dir = [Math.sin(splay), Math.cos(splay)];
-    let p = [f.mcp[0], f.mcp[1], 0];
-    pts[5 + fi * 4] = p;
-    let theta = 0;
-    for (let j = 0; j < 3; j++) {
-      theta += pose.curl[fi] * JOINT_MAX[j];
-      const L = f.len[j];
-      p = add3(p, [L * Math.cos(theta) * dir[0], L * Math.cos(theta) * dir[1], L * Math.sin(theta)]);
-      pts[6 + fi * 4 + j] = p;
-    }
-  });
-  const indexTip = pts[8];
-  const pinchTip = add3(indexTip, [0.04, -0.02, 0]);
-  const pinchMcp = [0.48, 0.55, 0.15];
-  const pinchIp = add3(lerp3(pinchMcp, pinchTip, 0.5), [0.1, 0, 0]);
-  const PINCH = [pinchMcp, pinchIp, pinchTip];
-  const { open, fist, pinch } = pose.thumb;
-  const sum = open + fist + pinch || 1;
-  pts[1] = CMC;
-  for (let j = 0; j < 3; j++) {
-    pts[2 + j] = add3(add3(scale3(THUMB_OPEN[j], open / sum), scale3(THUMB_FIST[j], fist / sum)), scale3(PINCH[j], pinch / sum));
-  }
-  return pts;
-}
 
 /** Keyframes [time s, pose name]; null pose = hand out of view. */
 function poseAt(keys, t) {
@@ -163,25 +93,12 @@ function writeClip({ file, W, H, duration, jitter, hands, annotations }) {
       if (!pose) continue;
       const [cx, cy] = hand.center(t);
       const P = hand.palm(t) * H; // palm length in px
-      const turn = hand.turn?.(t) ?? 0;
-      // In-plane tilt; a turned hand also leans its fingers toward the middle of the frame.
-      const a = hand.tilt(t) - hand.side * 1.15 * turn;
-      // Roll about the palm's long axis: across-the-palm turns into depth.
-      const roll = 1.35 * turn;
-      const vDir = [Math.sin(a), -Math.cos(a)];
-      const uDir = [hand.side * Math.cos(a), hand.side * Math.sin(a)];
-      // Wrist placed so the palm centre sits at (cx, cy).
-      const wx = cx * W - P * 0.5 * vDir[0];
-      const wy = cy * H - P * 0.5 * vDir[1];
-      const lm = handPoints(pose).flatMap(([u0, v, w0]) => {
-        const u = u0 * Math.cos(roll) - w0 * Math.sin(roll);
-        const w = u0 * Math.sin(roll) + w0 * Math.cos(roll);
-        const px = wx + P * (u * uDir[0] + v * vDir[0]);
-        const py = wy + P * (u * uDir[1] + v * vDir[1]);
+      const placed = placeHand(pose, { x: cx * W, y: cy * H, palm: P, tilt: hand.tilt(t), turn: hand.turn?.(t) ?? 0, side: hand.side });
+      const lm = placed.flatMap(({ x: px, y: py, z }) => {
         return [
           r4(px / W + gauss() * jitter),
           r4(py / H + gauss() * jitter * (W / H)),
-          r4((-P * w) / W + gauss() * jitter * (5 / 3)),
+          r4(z / W + gauss() * jitter * (5 / 3)),
         ];
       });
       tracked.push({ h: hand.h, s: 0.97, lm });
@@ -214,38 +131,6 @@ writeClip({
   jitter: 0.0012,
   hands: DEMO_HANDS.map((h) => ({ ...h, palm: demoPalm, tilt: (t) => 0.15 * Math.sin(t * 0.7 + (h.side > 0 ? 0 : 2)) })),
   annotations: DEMO_ANNOTATIONS,
-});
-
-// Homepage: every motion repeats over the clip, so the loop has no seam.
-const LOOP = 9;
-const wave = (t, n, phase = 0) => Math.sin((t / LOOP) * 2 * Math.PI * n + phase);
-/** 1 while the fist is held and straining. */
-const clench = (t) => ramp(t, 3.9, 4.3) * (1 - ramp(t, 5.8, 5.95));
-writeClip({
-  file: "intro.json",
-  W: 900,
-  H: 900,
-  duration: LOOP,
-  jitter: 0,
-  hands: [
-    {
-      h: "R",
-      side: 1,
-      keys: [[0, "hold"], [3.8, "hold"], [4.15, "fist"], [5.8, "fist"], [5.95, "open"], [6.8, "open"], [7.6, "hold"], [9, "hold"]],
-      palm: () => 0.25,
-      // Leans back as it opens, like a throw.
-      tilt: (t) => 0.1 + 0.05 * wave(t, 2) - 0.14 * clench(t),
-      center: (t) => [
-        0.5 + 0.012 * wave(t, 1) + 0.004 * clench(t) * Math.sin(t * 60),
-        0.6 + 0.012 * wave(t, 3) + 0.035 * clench(t),
-      ],
-    },
-  ],
-  annotations: [
-    { hand: "Right", from: 300, to: 3700, gesture: "open" },
-    { hand: "Right", from: 4400, to: 5700, gesture: "fist" },
-    { hand: "Right", from: 6200, to: 8800, gesture: "open" },
-  ],
 });
 
 // Spells: draws a circle (a shield), steps aside and flicks a bolt at it, flicks

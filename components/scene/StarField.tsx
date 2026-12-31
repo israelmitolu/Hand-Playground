@@ -49,6 +49,7 @@ class StarRig extends Rig {
     if (strength) impact(0.8 + 0.4 * strength);
     playSound("light", heldLevels(forces, charge), strength);
     sceneStats.releases = charge.releases;
+    this.act(charge);
     const time = state.clock.elapsedTime;
 
     for (let h = 0; h < MAX_HANDS; h++) {

@@ -11,11 +11,12 @@ import { EFFECTS, useUI, type Effect } from "@/lib/store";
 import { Controls } from "./Controls";
 import { Duotone } from "./Duotone";
 import { EffectIcon } from "./icons";
-import { GloveOverlay } from "./GloveOverlay";
+import { HandOverlay } from "./HandOverlay";
 import { Intro } from "./Intro";
 import { PerfHud } from "./PerfHud";
 import { Poster } from "./Poster";
 import { SkeletonOverlay } from "./SkeletonOverlay";
+import { Title } from "./Title";
 import { useDebugFlag } from "./useDebugFlag";
 import { useSessionController } from "./useSessionController";
 import { useVideoFit } from "./useVideoFit";
@@ -36,12 +37,13 @@ export function Stage() {
   const effect = useUI((s) => s.effect);
   const world = WORLDS[effect];
   const debug = useDebugFlag();
-  const ctl = useSessionController(videoRef);
-  const { startCamera, startReplay, startBackdrop, showDemo, switchCamera } = ctl;
+  const ctl = useSessionController(videoRef, stageRef);
+  const { startCamera, startReplay, startPointer, showDemo, switchCamera } = ctl;
   const showPicture = useUI((s) => s.showPicture);
   const backdrop = useUI((s) => s.backdrop);
+  const errorKind = useUI((s) => s.errorKind);
   const urlReplay = useRef(false);
-  const backdropFailed = useRef(false);
+  const pointerFailed = useRef(false);
 
   // ?replay starts the synthetic replay straight away; ?at=<ms> starts it part-way
   // in; ?hold=<ms> freezes it at that clip time; ?effect=<name> picks the effect.
@@ -59,15 +61,15 @@ export function Stage() {
   }, [startReplay]);
 
   // Whenever the intro is up (first visit, after Stop, after a camera error),
-  // a demo hand plays beside it. With reduced motion it is a still picture.
+  // the mouse is a hand. If it can't start, the page is simply still.
   useEffect(() => {
-    if (urlReplay.current || backdropFailed.current) return;
+    if (urlReplay.current || pointerFailed.current) return;
     if (status !== "idle" && status !== "error") return;
-    startBackdrop(window.matchMedia("(prefers-reduced-motion: reduce)").matches).catch(() => (backdropFailed.current = true));
-  }, [status, startBackdrop]);
+    startPointer(window.matchMedia("(prefers-reduced-motion: reduce)").matches).catch(() => (pointerFailed.current = true));
+  }, [status, startPointer]);
 
   // A button pressed while this code was still loading. After the effect above,
-  // whose demo it replaces, as a press would.
+  // whose hand it replaces, as a press would.
   useEffect(() => {
     const pressed = takeEarlyClick();
     if (pressed === "camera") void startCamera();
@@ -156,7 +158,6 @@ export function Stage() {
     "--ink": INK,
     "--paper": PAPER,
     "--ground": world.ground,
-    "--tone": world.tone,
     "--disc": world.disc,
   } as CSSProperties;
 
@@ -172,9 +173,9 @@ export function Stage() {
       data-backdrop={backdrop}
     >
       <Duotone />
-      {!(playing && source === "camera") && <Poster />}
-      {/* Until there is a hand to show: loading, or waiting for the camera. */}
-      {status !== "running" && (
+      {!playing && <Title shown={!(errorKind || (status === "starting" && source === "camera"))} />}
+      {playing && source !== "camera" && <Poster />}
+      {status === "starting" && source === "camera" && (
         <div className="poster-icon">
           <EffectIcon effect={effect} />
         </div>
@@ -186,7 +187,7 @@ export function Stage() {
           <Poster />
         </div>
       )}
-      {status === "running" && !picture && <GloveOverlay />}
+      {playing && !picture && <HandOverlay />}
       {status === "running" && <ParticleScene />}
       <SkeletonOverlay videoRef={videoRef} />
       {playing ? (
@@ -198,7 +199,7 @@ export function Stage() {
           recordedMs={ctl.recordedMs}
         />
       ) : (
-        <Intro onStartCamera={ctl.startCamera} onStartReplay={ctl.showDemo} onCancel={ctl.stop} />
+        <Intro onStartCamera={ctl.startCamera} onWatchDemo={ctl.showDemo} onCancel={ctl.stop} />
       )}
       {debug && <PerfHud />}
     </main>

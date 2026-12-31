@@ -47,7 +47,7 @@ const VIEWPORTS = [
 
 /** A getUserMedia that fails the way a browser does for `name` (a DOMException name). */
 const failCamera = (name) => `navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("simulated", "${name}"));`;
-/** The demo behind the intro: wait for it to start, then for the hands to come in. */
+/** The homepage's hand: wait for it to start, then for its effect to form. */
 const backdrop = async (page) => {
   await page.locator('.stage[data-backdrop="true"][data-status="running"]').waitFor({ timeout: 15000 });
   await page.waitForTimeout(2500);
@@ -74,12 +74,36 @@ const clickStart = async (page) => {
 const SCENARIOS = [
   { name: "intro", url: "/", steps: backdrop },
   {
-    // The fist, charged (the clip clenches from 4 s to 5.8 s).
-    name: "intro-fist",
+    // The mouse is a hand: pressed, it charges; let go, it goes off and throws the letters, which come home.
+    name: "intro-charge",
     url: "/",
-    steps: async (page) => {
+    steps: async (page, vp) => {
       await backdrop(page);
-      await page.waitForTimeout(2600);
+      await page.mouse.move(vp.width * 0.5, vp.height * 0.4, { steps: 5 });
+      await page.mouse.down();
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: join(outDir, `intro-charging-${vp.name}.png`) });
+      // How far the farthest letter is from its place, in letter heights.
+      const farthest = () =>
+        page.evaluate(() =>
+          Math.max(
+            ...[...document.querySelectorAll('[data-layer="face"] .letter')].map((l) => {
+              const { m41, m42 } = new DOMMatrix(getComputedStyle(l).transform);
+              return Math.hypot(m41, m42) / l.offsetHeight;
+            }),
+          ),
+        );
+      await page.mouse.up();
+      let thrown = 0;
+      for (let i = 0; i < 12 && thrown < 0.45; i++) {
+        await page.waitForTimeout(50);
+        thrown = await farthest();
+      }
+      await page.screenshot({ path: join(outDir, `intro-blast-${vp.name}.png`) });
+      if (thrown < 0.45) throw new Error(`the blast moved the letters only ${thrown.toFixed(2)} of their height`);
+      await page.waitForTimeout(2500);
+      const left = await farthest();
+      if (left > 0.2) throw new Error(`the letters are still ${left.toFixed(2)} of their height away`);
     },
   },
   {
@@ -150,6 +174,31 @@ const SCENARIOS = [
     steps: async (page) => {
       await page.locator(".intro[data-error=denied]").waitFor({ timeout: 5000 });
       await backdrop(page);
+    },
+  },
+  {
+    // No camera needed to play: the error gives way to the title.
+    name: "error-play-anyway",
+    url: "/",
+    init: failCamera("NotAllowedError"),
+    steps: async (page) => {
+      await clickStart(page);
+      await page.getByRole("button", { name: "Play without a camera" }).click();
+      await page.getByRole("heading", { name: "Hand Playground" }).waitFor();
+      await backdrop(page);
+    },
+  },
+  {
+    // Nobody in the picture: the coach shows the first move, then asks where the hand is. Skip sends it away.
+    name: "coach",
+    url: "/",
+    steps: async (page, vp) => {
+      await startTracking(page);
+      await page.locator(".coach").getByText("Open your hand").waitFor();
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: join(outDir, `coach-first-${vp.name}.png`) });
+      await page.getByText("Where’s your hand?").waitFor({ timeout: 10000 });
+      await page.getByRole("button", { name: "Skip" }).waitFor();
     },
   },
   { name: "error-not-found", url: "/", init: failCamera("NotFoundError"), steps: clickStart },

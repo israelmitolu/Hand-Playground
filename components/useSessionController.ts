@@ -11,27 +11,23 @@ import type { HandSource } from "@/lib/hands/source";
 import { useUI, type Effect, type SourceLabel } from "@/lib/store";
 
 const DEMO_URL = `${BASE_PATH}/replays/demo.json`;
-/** One big hand, for the homepage. */
-const INTRO_URL = `${BASE_PATH}/replays/intro.json`;
 /** One hand with a wand, for Spells: its moves are its own, so it needs a clip of its own. */
 const SPELLS_URL = `${BASE_PATH}/replays/spells.json`;
-const clipUrl = (effect: Effect, backdrop: boolean) => (effect === "spells" ? SPELLS_URL : backdrop ? INTRO_URL : DEMO_URL);
+const clipUrl = (effect: Effect) => (effect === "spells" ? SPELLS_URL : DEMO_URL);
 const loadClip = async (url: string) => parseRecording(await (await fetch(url)).json());
-/** Reduced motion: the homepage holds this moment (ms), an open hand. */
-const INTRO_STILL = 2000;
 
 /** Which camera to open next time. */
 const CAMERA_KEY = "hand-playground-camera";
 
 /** Starts and stops sessions (camera or replay) and the recorder. UI calls these; nothing per-frame. */
-export function useSessionController(videoRef: RefObject<HTMLVideoElement | null>) {
+export function useSessionController(videoRef: RefObject<HTMLVideoElement | null>, stageRef: RefObject<HTMLElement | null>) {
   const sessionRef = useRef<Session | null>(null);
   /** The source of a session that is still starting. */
   const startingRef = useRef<HandSource | null>(null);
   const recorderRef = useRef<Recorder | null>(null);
   const liveRef = useRef<LiveSource | null>(null);
   /** A replay of one of our own clips, and which one. */
-  const clipRef = useRef<{ source: ReplaySource; url: string; backdrop: boolean } | null>(null);
+  const clipRef = useRef<{ source: ReplaySource; url: string } | null>(null);
   const generation = useRef(0);
 
   const stop = useCallback(() => {
@@ -61,7 +57,7 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
       ui.setNotice(null);
       ui.setSource(label);
       ui.setBackdrop(backdrop);
-      // A backdrop plays behind whatever the intro shows, errors included; anything else starts fresh.
+      // The homepage's hand plays behind whatever the intro shows, errors included; anything else starts fresh.
       ui.setStatus("starting", backdrop ? undefined : null);
       try {
         const source = await make();
@@ -137,19 +133,18 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
   }, [fail]);
 
   const startReplay = useCallback(
-    (rec?: Recording, startAt = 0, holdAt?: number, backdrop = false) =>
+    (rec?: Recording, startAt = 0, holdAt?: number) =>
       // Label by what the data is, not where it came from: a synthetic file is still synthetic.
       begin(
         rec && rec.source === "recorded" ? "file" : "synthetic",
         async () => {
           const { ReplaySource } = await import("@/lib/hands/replay");
           if (rec) return new ReplaySource(rec, { startAt, holdAt });
-          const url = clipUrl(useUI.getState().effect, backdrop);
+          const url = clipUrl(useUI.getState().effect);
           const source = new ReplaySource(await loadClip(url), { startAt, holdAt });
-          clipRef.current = { source, url, backdrop };
+          clipRef.current = { source, url };
           return source;
         },
-        backdrop,
       ),
     [begin],
   );
@@ -160,7 +155,7 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
       useUI.subscribe(({ effect }, prev) => {
         const clip = clipRef.current;
         if (effect === prev.effect || !clip) return;
-        const url = clipUrl(effect, clip.backdrop);
+        const url = clipUrl(effect);
         if (url === clip.url) return;
         clip.url = url;
         loadClip(url).then(
@@ -171,13 +166,30 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
     [],
   );
 
-  /** The hand on the homepage, frozen if `still`. If it fails, the page simply has no picture. */
-  const startBackdrop = useCallback(
-    (still = false) => startReplay(undefined, still ? INTRO_STILL : 0, still ? INTRO_STILL : undefined, true),
-    [startReplay],
+  /** The mouse as a hand, on the homepage. `still`: it doesn't play by itself. */
+  const startPointer = useCallback(
+    async (still = false) => {
+      const target = stageRef.current;
+      if (!target) return;
+      const area = () => {
+        const { clientWidth: width, clientHeight: height } = target;
+        return { width, height, floor: target.querySelector<HTMLElement>(".intro")?.offsetTop ?? height };
+      };
+      const options = {
+        area,
+        still,
+        target,
+        mirrored: () => useUI.getState().mirrored,
+        wand: () => useUI.getState().effect === "spells",
+        ignore: ".intro",
+      };
+      // Imported inside, so that a camera started meanwhile wins: begin() drops whatever a newer start overtook.
+      await begin("pointer", async () => new (await import("@/lib/hands/pointer")).PointerSource(options), true);
+    },
+    [begin, stageRef],
   );
 
-  /** "Try it without a camera". */
+  /** "Watch a demo". */
   const showDemo = useCallback(() => startReplay(), [startReplay]);
 
   /** Reads a recording the user picked. The file never leaves the browser. */
@@ -215,7 +227,7 @@ export function useSessionController(videoRef: RefObject<HTMLVideoElement | null
 
   useEffect(() => () => sessionRef.current?.stop(), []);
 
-  return { startCamera, switchCamera, startReplay, startBackdrop, showDemo, openFile, stop, toggleRecording, recordedMs };
+  return { startCamera, switchCamera, startReplay, startPointer, showDemo, openFile, stop, toggleRecording, recordedMs };
 }
 
 function downloadJson(data: unknown, name: string) {

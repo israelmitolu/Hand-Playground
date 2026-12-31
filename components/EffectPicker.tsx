@@ -4,7 +4,7 @@ import { WORLDS } from "@/lib/effects";
 import { EFFECTS, useUI } from "@/lib/store";
 import { EffectIcon } from "./icons";
 
-/** The five effects. The one in use opens up to show its name. Same control on the homepage and while playing. */
+/** The effects. The one in use opens up to show its name. Same control on the homepage and while playing. */
 export function EffectPicker() {
   const effect = useUI((s) => s.effect);
   const setEffect = useUI((s) => s.setEffect);
@@ -15,6 +15,7 @@ export function EffectPicker() {
           key={e}
           type="button"
           className="picker-item"
+          data-effect={e}
           aria-pressed={effect === e}
           aria-label={WORLDS[e].name}
           title={`${WORLDS[e].name} (${i + 1})`}

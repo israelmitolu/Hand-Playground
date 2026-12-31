@@ -3,8 +3,8 @@ import type { CameraErrorKind, Facing } from "./hands/camera";
 import type { Tier } from "./perf/quality";
 
 export type SessionStatus = "idle" | "starting" | "running" | "error";
-/** What is feeding the pipeline. "synthetic" and "file" are both replays. */
-export type SourceLabel = "camera" | "synthetic" | "file" | null;
+/** What is feeding the pipeline. "synthetic" and "file" are both replays; "pointer" is the mouse, on the homepage. */
+export type SourceLabel = "camera" | "synthetic" | "file" | "pointer" | null;
 /** What the scene draws. "light" is the particle field (labelled Particles). */
 export type Effect = "rasengan" | "fire" | "bluefire" | "chidori" | "light" | "spells";
 export const EFFECTS: readonly Effect[] = ["rasengan", "fire", "bluefire", "chidori", "light", "spells"];
@@ -13,7 +13,7 @@ export const EFFECTS: readonly Effect[] = ["rasengan", "fire", "bluefire", "chid
 interface UIState {
   status: SessionStatus;
   source: SourceLabel;
-  /** The demo replay is playing behind the intro, not as the main view. */
+  /** The homepage is up, with its hand playing or being steered, rather than the main view. */
   backdrop: boolean;
   errorKind: CameraErrorKind | null;
   /** With the camera on, the tracker may still be loading: whether it runs yet, and how much has arrived (whole percent). */
@@ -22,7 +22,7 @@ interface UIState {
   /** The camera in use, or last used, and whether there is another to switch to. */
   facing: Facing;
   canSwitchCamera: boolean;
-  /** Show the camera picture. Off, gloves stand in for the hands, as in the demo. */
+  /** Show the camera picture. Off, the hands are drawn, as in the demo. */
   showPicture: boolean;
   showSkeleton: boolean;
   effect: Effect;

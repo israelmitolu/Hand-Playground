@@ -92,6 +92,7 @@ class SpellRig extends Rig {
       strength || (cast.bolt ? 0.55 : cast.shield ? 0.3 : 0),
     );
     sceneStats.releases = charge.releases;
+    this.act(charge, wand);
     sceneStats.bolts = wand.boltCount;
     sceneStats.shields = wand.shieldCount;
     const time = state.clock.elapsedTime;

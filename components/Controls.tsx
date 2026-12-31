@@ -3,13 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { WORLDS } from "@/lib/effects";
 import { useUI, type SourceLabel } from "@/lib/store";
+import { Coach } from "./Coach";
 import { EffectPicker, Moves } from "./EffectPicker";
 import { EffectIcon, SettingsIcon, SoundIcon, StopIcon, SwitchCameraIcon } from "./icons";
+import { useDwellPicker } from "./useDwellPicker";
 
 const SOURCE_TEXT: Record<Exclude<SourceLabel, null>, string> = {
   camera: "Camera on",
   synthetic: "Animated demo",
   file: "Your recording",
+  pointer: "",
 };
 const PANEL = "settings";
 
@@ -27,7 +30,7 @@ interface Props {
   recordedMs: () => number;
 }
 
-/** Everything on screen while playing: status and buttons along the top, effects along the bottom, settings in a panel. */
+/** Everything on screen while playing: status, effects and buttons along the top (effects along the bottom on small screens), the coach along the bottom, settings in a panel. */
 export function Controls({ onStop, onSwitchCamera, onToggleRecording, onOpenFile, recordedMs }: Props) {
   const source = useUI((s) => s.source);
   const handCount = useUI((s) => s.handCount);
@@ -38,6 +41,9 @@ export function Controls({ onStop, onSwitchCamera, onToggleRecording, onOpenFile
   const ready = useUI((s) => s.trackerReady);
   const canSwitch = useUI((s) => s.canSwitchCamera);
   const live = source === "camera";
+  const effect = useUI((s) => s.effect);
+  const dockRef = useRef<HTMLElement>(null);
+  useDwellPicker(dockRef, live && ready);
 
   return (
     <>
@@ -82,15 +88,19 @@ export function Controls({ onStop, onSwitchCamera, onToggleRecording, onOpenFile
 
       <SettingsPanel live={live} onToggleRecording={onToggleRecording} onOpenFile={onOpenFile} />
 
-      <nav className="dock" aria-label="Effects">
+      <nav ref={dockRef} className="dock" aria-label="Effects">
+        <EffectPicker />
+      </nav>
+
+      <div className="foot">
         {notice && (
           <p className="notice" role="status">
             {notice}
           </p>
         )}
         {live && !ready && <TrackerProgress />}
-        <EffectPicker />
-      </nav>
+        {live && ready && <Coach key={effect} effect={effect} />}
+      </div>
     </>
   );
 }

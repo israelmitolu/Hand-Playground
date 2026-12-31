@@ -59,6 +59,7 @@ class ChidoriRig extends Rig {
     if (strength) impact(0.8 + 0.4 * strength);
     playSound("chidori", heldLevels(forces, charge), strength);
     sceneStats.releases = charge.releases;
+    this.act(charge);
     const time = state.clock.elapsedTime;
     const blaze = (m: THREE.Mesh, x: number, y: number, size: number, intensity: number, core: number) => {
       m.visible = intensity > 0.01;

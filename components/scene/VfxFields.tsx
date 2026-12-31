@@ -51,6 +51,7 @@ class OrbRig extends Rig {
     const pinch = (h: number) => forces.state[h * 4 + 1]! * orb.form[h]!;
     playSound("rasengan", { hold: strongest((h) => orb.form[h]!), charge: strongest((h) => fist.charge[h]!), jet: 0.6 * strongest(pinch) }, strength);
     sceneStats.releases = fist.releases;
+    this.act(fist);
     const time = state.clock.elapsedTime;
 
     for (let h = 0; h < MAX_HANDS; h++) {
@@ -124,6 +125,7 @@ class FireRig extends Rig {
     if (strength) impact(0.8 + 0.4 * strength);
     playSound(this.blue ? "bluefire" : "fire", heldLevels(forces, charge), strength);
     sceneStats.releases = charge.releases;
+    this.act(charge);
     const time = state.clock.elapsedTime;
     const set = (m: THREE.Mesh, intensity: number) => {
       m.visible = intensity > 0.01;

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import { frameVersion, readFrame } from "@/lib/hands/latest";
-import { stageFit, toBox } from "@/lib/hands/mapping";
+import { fitTransform, toBox } from "@/lib/hands/mapping";
 import { BONES, FINGERTIPS, LM } from "@/lib/hands/skeleton";
 import type { Gesture } from "@/lib/hands/types";
 import { INK, WORLDS } from "@/lib/effects";
@@ -25,7 +25,6 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
     let drawnVersion = -1;
     let drawnVisible = false;
     let drawnMirrored = false;
-    let drawnBackdrop = false;
     let sizeDirty = true;
     const fontFamily = getComputedStyle(canvas).fontFamily;
     const ro = new ResizeObserver(() => (sizeDirty = true));
@@ -33,10 +32,10 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const { showSkeleton: visible, mirrored, backdrop, effect } = useUI.getState();
+      const { showSkeleton: visible, mirrored, effect } = useUI.getState();
       const active = WORLDS[effect].ground;
       const v = frameVersion();
-      if (!sizeDirty && v === drawnVersion && visible === drawnVisible && mirrored === drawnMirrored && backdrop === drawnBackdrop) return;
+      if (!sizeDirty && v === drawnVersion && visible === drawnVisible && mirrored === drawnMirrored) return;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = canvas.clientWidth;
@@ -51,14 +50,13 @@ export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoEle
       drawnVersion = v;
       drawnVisible = visible;
       drawnMirrored = mirrored;
-      drawnBackdrop = backdrop;
       if (!visible) return;
 
       const frame = readFrame();
       const video = videoRef.current;
       const srcW = frame.width || video?.videoWidth || 0;
       const srcH = frame.height || video?.videoHeight || 0;
-      const t = stageFit(srcW, srcH, w, h, mirrored, backdrop);
+      const t = fitTransform(srcW, srcH, w, h, mirrored);
       // Joint size follows apparent hand size so far hands don't get fat dots.
       const unit = Math.max(1, Math.min(w, h) / 400);
 

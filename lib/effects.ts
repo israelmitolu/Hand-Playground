@@ -4,8 +4,12 @@ import type { Effect } from "./store";
 export const INK = "#130f2a";
 export const PAPER = "#ffffff";
 
+/** What doing a move looks like, to the coach (lib/coach.ts) and to the hand that shows it. */
+export type Feat = "open" | "side" | "pinch" | "release" | "point" | "flick" | "circle";
+
 /** One gesture and what it does. `calm` replaces `does` under reduced motion. */
 export interface Move {
+  feat: Feat;
   gesture: string;
   does: string;
   calm?: string;
@@ -17,85 +21,82 @@ export interface Move {
  */
 export interface World {
   name: string;
-  /** The bright colour: buttons, the title's outline, the glove's cuff. Ink is readable on it. */
+  /** What the mouse or a finger does on the homepage. */
+  play: string;
+  /** The bright colour: buttons, the title's outline, a drawn hand's edge. Ink is readable on it. */
   ground: string;
-  /** The same, a step darker: the cuff's shaded side. */
-  tone: string;
   /** The stage, and the camera picture's shadows. */
   disc: string;
-  /** The glove's shaded side. */
-  shade: string;
   moves: Move[];
 }
 
 const explode = (does: string): Move => ({
+  feat: "release",
   gesture: "Fist, then open",
   does,
   calm: `${does.replace(/\.$/, "")} (no flash).`,
 });
 
+const PRESS = "Press and hold. Let go.";
+
 export const WORLDS: Record<Effect, World> = {
   rasengan: {
     name: "Rasengan",
+    play: PRESS,
     ground: "#ff8a1f",
-    tone: "#f56c06",
     disc: "#101b52",
-    shade: "#7fb2e8",
     moves: [
-      { gesture: "Open your hand", does: "Hold a Rasengan." },
-      { gesture: "Pinch", does: "Shrink it to your fingertips." },
+      { feat: "open", gesture: "Open your hand", does: "Hold a Rasengan." },
+      { feat: "pinch", gesture: "Pinch", does: "Shrink it to your fingertips." },
       explode("Charge it, then explode."),
     ],
   },
   fire: {
     name: "Fire",
+    play: PRESS,
     ground: "#ffc927",
-    tone: "#f9ab0a",
     disc: "#35091d",
-    shade: "#e59a8c",
     moves: [
-      { gesture: "Open your hand", does: "Hold a swirling flame." },
-      { gesture: "Turn it sideways", does: "Rest the flame on your palm." },
-      { gesture: "Pinch", does: "Shoot it from your fingertips." },
+      { feat: "open", gesture: "Open your hand", does: "Hold a swirling flame." },
+      { feat: "side", gesture: "Turn it sideways", does: "Rest the flame on your palm." },
+      { feat: "pinch", gesture: "Pinch", does: "Shoot it from your fingertips." },
       explode("Charge it, then explode."),
     ],
   },
   bluefire: {
     name: "Blue fire",
+    play: PRESS,
     ground: "#ff6179",
-    tone: "#f04461",
     disc: "#26093a",
-    shade: "#a3a5ee",
     moves: [
-      { gesture: "Open your hand", does: "Hold a swirling blue flame." },
-      { gesture: "Turn it sideways", does: "Rest the flame on your palm." },
-      { gesture: "Pinch", does: "Shoot it from your fingertips." },
+      { feat: "open", gesture: "Open your hand", does: "Hold a swirling blue flame." },
+      { feat: "side", gesture: "Turn it sideways", does: "Rest the flame on your palm." },
+      { feat: "pinch", gesture: "Pinch", does: "Shoot it from your fingertips." },
       explode("Charge it, then explode."),
     ],
   },
   chidori: {
     name: "Chidori",
+    play: PRESS,
     ground: "#46b4ff",
-    tone: "#2399f2",
     disc: "#0a1246",
-    shade: "#7fa8f0",
     moves: [
-      { gesture: "Spread your fingers", does: "Sparks jump between them." },
-      { gesture: "Open your hand", does: "Hold a ball of lightning." },
-      { gesture: "Pinch", does: "Fire a bolt." },
+      { feat: "open", gesture: "Open your hand", does: "Hold a ball of lightning." },
+      { feat: "side", gesture: "Turn it sideways", does: "Balance it on your palm." },
+      { feat: "pinch", gesture: "Pinch", does: "Fire a bolt." },
       explode("Charge it, then burst."),
     ],
   },
   light: {
     name: "Particles",
+    play: PRESS,
     ground: "#b592ff",
-    tone: "#9c74f8",
     disc: "#150a36",
-    shade: "#a79be6",
     moves: [
-      { gesture: "Open your hand", does: "Wear stars on your fingertips." },
-      { gesture: "Pinch", does: "Bring them together." },
+      { feat: "open", gesture: "Open your hand", does: "Wear stars on your fingertips." },
+      { feat: "pinch", gesture: "Pinch", does: "Bring them together." },
       {
+        feat: "release",
         gesture: "Fist, then open",
         does: "Wind them up, then let fly.",
         calm: "Wind them up, then let go.",
@@ -104,14 +105,13 @@ export const WORLDS: Record<Effect, World> = {
   },
   spells: {
     name: "Spells",
+    play: "Flick to fire. Draw a circle for a shield.",
     ground: "#5be3a4",
-    tone: "#2fc585",
     disc: "#04231d",
-    shade: "#8fc7b4",
     moves: [
-      { gesture: "Point two fingers", does: "Light your wand. Lumos." },
-      { gesture: "Flick it", does: "Fire a stunning spell. Stupefy." },
-      { gesture: "Draw a circle", does: "Raise a shield. Protego." },
+      { feat: "point", gesture: "Point two fingers", does: "Light your wand. Lumos." },
+      { feat: "flick", gesture: "Flick it", does: "Fire a stunning spell. Stupefy." },
+      { feat: "circle", gesture: "Draw a circle", does: "Raise a shield. Protego." },
       explode("Charge a burst of light."),
     ],
   },
@@ -119,3 +119,9 @@ export const WORLDS: Record<Effect, World> = {
 
 export type Rgb = [number, number, number];
 export const hexToRgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
+
+/** `a` with a share `k` of `b` in it, for canvases, which may not know color-mix(). */
+export function mixHex(a: string, b: string, k: number): string {
+  const [p, q] = [hexToRgb(a), hexToRgb(b)];
+  return `rgb(${p.map((v, i) => Math.round((v + (q[i]! - v) * k) * 255)).join(" ")})`;
+}

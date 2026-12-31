@@ -4,7 +4,7 @@ const RIM = 100;
 const FAR = 560;
 
 /**
- * Manga focus lines: long wedges that point at the disc from all round. Built
+ * Manga focus lines: long wedges that point at the light from all round. Built
  * once from a fixed seed, so the server and the browser draw the same ones.
  */
 const LINES = (() => {
@@ -19,12 +19,11 @@ const LINES = (() => {
   return d;
 })();
 
-/** Everything behind the hand: focus lines and, on the homepage, the dark disc. */
+/** Behind everything: focus lines, centred on the light on the homepage and on the screen elsewhere. */
 export function Poster() {
   return (
     <svg className="poster" viewBox={`${-FAR} ${-FAR} ${FAR * 2} ${FAR * 2}`} aria-hidden="true" focusable="false">
       <path className="poster-lines" d={LINES} />
-      <circle className="poster-disc" r={RIM} />
     </svg>
   );
 }

@@ -1063,3 +1063,55 @@ I asked for a two-finger interaction or something from Harry Potter. They are th
 - **Nobody has cast a spell with a live hand yet.** Photos don't blur, tremble or half-close their fingers. The flick's threshold is the likeliest to need tuning.
 - **The wand reaches far above the hand,** so with a hand near the top of the picture its tip is off screen.
 - **The new sounds have been checked by numbers, not by ear.**
+
+## Slice 13: the title is the toy, and a coach
+
+I tried it on my laptop and it didn't feel intuitive. And the glove on the homepage, showing you what to expect, felt tacky. I asked how other experiments like this one open.
+
+### What others do
+
+- **Handfield** (hand-controlled particles) opens straight onto the thing itself, already moving with your mouse, with one button: "Use my hands".
+- **Fingerspelling** (sign language, by webcam) has one line, one button and a privacy note.
+- **Meta's guide to teaching hand gestures** says to teach one or two at a time, by a looping demonstration that stays until the person has done it; to make the first screen something to play with; to use neutral hands rather than "bulky mittens".
+
+Mine did the opposite of all of it: a mitten performed for you, a table listed every move, and once the camera was on there was no help at all.
+
+### What shipped
+
+- **The title is playable.** The name fills the page and the effect follows the mouse among its letters. Press and hold: it charges and the letters strain toward it. Let go: it explodes and they fly, then spring back. In Spells the mouse is the wand's tip, and bolts knock the letters they pass. Left alone, it plays by itself.
+- **No glove, no table of moves.** One line says what to press.
+- **A coach, on camera.** A small hand shows one move; it stays until you have done it, then the next. Moves you find by yourself are ticked off. If your hand is missing, cut off or too far away, it says so.
+- **Switching effects without touching the laptop.** The effects moved to the top of the screen, and resting a fingertip on one for 0.75 s picks it.
+- **Drawn hands are plain now,** a dark shape with a bright edge, in the demo and when the camera picture is hidden.
+- **"Play without a camera"** on every camera error leads back to the title, which needs none.
+
+### Decisions
+
+- **The mouse is a hand source,** like the camera and the replay: it produces 21 landmarks, open or clenched. So the homepage has no special versions of the effects; charging, bursts and even wand flicks came for free.
+- **A quick click counts.** Holding is the gesture, but people click first, so a click is stretched to half a second and gives a small blast.
+- **Letters are drawn three times** (shadow, edge, face) in separate layers. Otherwise each letter's thick edge covers its neighbour's face when they move apart.
+- **On the homepage a wand bolt shakes the page but doesn't invert it.** With a mouse you flick far more often than with a hand.
+
+### Alternatives rejected
+
+- **A real hand filmed or modelled in 3D** in place of the glove. It would still be someone else doing it.
+- **A tutorial screen before the camera view.** It delays the fun; the coach teaches while you play.
+- **Swiping to change effect.** It clashes with the wand's flick.
+
+### What failed or surprised me
+
+- **The wand playing by itself fired twice.** Hurrying back to its starting place looked like a flick to the spell code. A test caught it.
+- **Pressing Start very early lost the camera.** The mouse's code arrived after the press and took over from it. The screenshot suite's early-click scenario caught it.
+- **Fingertip picking can't be at the bottom,** where the effects used to be: with a fingertip down there, the rest of the hand is out of the picture and the tracker loses it.
+
+### Measured
+
+- **Real tracker, MediaPipe's photos of real hands as the camera:** two open hands ticked off the first move, a missing hand was asked for after 5 s, and a pointing fingertip moved onto the row picked the effect under it.
+- **Frame rate of the new title** (Intel UHD 630, headless, while charging and exploding): 52–60 fps at 1440 px, 59–60 at 390 px, in 48 readings over four effects.
+- **Screenshots:** all 41 scenarios pass at both widths (two added, one replaced). **Tests:** 125 pass (20 more than before).
+- **Bundle:** initial JS 200.4 KiB gzip (192.6 before); scene chunk 296.6 KiB gzip.
+
+### What looks off
+
+- **Nobody has learned the moves from the coach with a live hand yet.** The hold and rest times are guesses.
+- **"Cut off" rarely gets its own message:** when a photo was half out of the picture the tracker lost the hand altogether, so the coach asks where it is instead.

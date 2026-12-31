@@ -1,4 +1,4 @@
-import { stageFit, toBox } from "../hands/mapping";
+import { fitTransform, toBox } from "../hands/mapping";
 import { FINGERTIPS, LM } from "../hands/skeleton";
 import type { Point3, ProcessedFrame, ProcessedHand } from "../hands/types";
 
@@ -115,11 +115,11 @@ export class HandForces {
     frame: ProcessedFrame,
     dt: number,
     view: Viewport,
-    opts: { burst?: boolean; mirrored?: boolean; backdrop?: boolean } = {},
+    opts: { burst?: boolean; mirrored?: boolean } = {},
   ): void {
     const T = this.tuning;
     const U = worldUnit(view);
-    const fit = stageFit(frame.width, frame.height, view.width, view.height, opts.mirrored, opts.backdrop);
+    const fit = fitTransform(frame.width, frame.height, view.width, view.height, opts.mirrored);
     const toWorld = (x: number, y: number): [number, number] => {
       const p = toBox(x, y, fit);
       return [(p.x - view.width / 2) / U, (view.height / 2 - p.y) / U];

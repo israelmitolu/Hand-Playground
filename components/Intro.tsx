@@ -2,8 +2,9 @@
 
 import { useEffect } from "react";
 import type { CameraErrorKind } from "@/lib/hands/camera";
+import { WORLDS } from "@/lib/effects";
 import { useUI } from "@/lib/store";
-import { EffectPicker, Moves } from "./EffectPicker";
+import { EffectPicker } from "./EffectPicker";
 
 interface ErrorCopy {
   title: string;
@@ -52,15 +53,17 @@ const ERRORS: Record<CameraErrorKind, ErrorCopy> = {
 
 interface Props {
   onStartCamera: () => void;
-  onStartReplay: () => void;
+  onWatchDemo: () => void;
   onCancel: () => void;
 }
 
-export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
+export function Intro({ onStartCamera, onWatchDemo, onCancel }: Props) {
   const status = useUI((s) => s.status);
   const source = useUI((s) => s.source);
   const errorKind = useUI((s) => s.errorKind);
   const backdrop = useUI((s) => s.backdrop);
+  const effect = useUI((s) => s.effect);
+  const setError = useUI((s) => s.setError);
   useKnownPermission();
 
   if (status === "starting" && source === "camera") {
@@ -89,46 +92,43 @@ export function Intro({ onStartCamera, onStartReplay, onCancel }: Props) {
           {e.title}
         </h1>
         <p>{e.body}</p>
-        <p className="intro-aside">You can still play with a pair of animated hands.</p>
         <div className="intro-actions">
           {e.retry && (
             <button type="button" className="button-primary" onClick={onStartCamera}>
               Try again
             </button>
           )}
-          <button type="button" className={e.retry ? "button-text" : "button-primary"} onClick={onStartReplay}>
-            Try it without a camera
+          <button type="button" className={e.retry ? "button-text" : "button-primary"} onClick={() => setError(null)}>
+            Play without a camera
           </button>
         </div>
       </section>
     );
   }
 
-  // While the backdrop loads, the buttons stay live: pressing one replaces it.
+  // While the homepage's hand loads, the buttons stay live: pressing one replaces it.
   const starting = status === "starting" && !backdrop;
   return (
-    <section className="intro" aria-labelledby="intro-title">
-      <h1 id="intro-title" className="wordmark" aria-label="Hand Playground">
-        <span>Hand</span> <span>Playground</span>
-      </h1>
-      <p className="intro-lead">Hold up a hand to catch one of these. Make a fist to charge it. Let go.</p>
+    <section className="intro intro-home" aria-labelledby="intro-title">
+      <div className="intro-say">
+        <p className="intro-lead">{WORLDS[effect].play}</p>
+        <p className="intro-aside">
+          <span className="intro-privacy">With the camera on, your hand does it. No video is uploaded or saved.</span>
+          {/* Shown by the styles after a press that came too early (lib/early.ts). */}
+          <span className="intro-early" role="status">
+            Still loading. If it doesn’t start by itself, reload the page.
+          </span>
+        </p>
+      </div>
       <EffectPicker />
-      <Moves />
       <div className="intro-actions">
         <button type="button" className="button-primary" onClick={onStartCamera} disabled={starting} data-early="camera">
           Start camera
         </button>
-        <button type="button" className="button-text" onClick={onStartReplay} disabled={starting} data-early="demo">
-          {starting ? "Loading the demo…" : "Try it without a camera"}
+        <button type="button" className="button-text" onClick={onWatchDemo} disabled={starting} data-early="demo">
+          {starting ? "Loading the demo…" : "Watch a demo"}
         </button>
       </div>
-      <p className="intro-aside">
-        <span className="intro-privacy">No video is uploaded or saved.</span>
-        {/* Shown by the styles after a press that came too early (lib/early.ts). */}
-        <span className="intro-early" role="status">
-          Still loading. If it doesn’t start by itself, reload the page.
-        </span>
-      </p>
     </section>
   );
 }
@@ -144,7 +144,7 @@ function useKnownPermission() {
     let cancelled = false;
     const apply = () => {
       const ui = useUI.getState();
-      // Only while the intro is showing (idle, an error, or the demo behind it).
+      // Only while the intro is showing (idle, an error, or its hand playing).
       if (!status || (ui.status !== "idle" && ui.status !== "error" && !ui.backdrop)) return;
       if (status.state === "denied") ui.setError("denied");
       else if (ui.errorKind === "denied") ui.setError(null);
