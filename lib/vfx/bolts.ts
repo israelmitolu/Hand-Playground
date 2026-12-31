@@ -68,7 +68,7 @@ export class BoltBatch {
     }
     const w = (u: number) => s.width * (1 + (s.taper - 1) * u);
     for (let i = 0; i < n; i++) {
-      this.push(xs[i]!, ys[i]!, xs[i + 1]!, ys[i + 1]!, w(i / n), w((i + 1) / n), s.glow, s.bright);
+      this.piece(xs[i]!, ys[i]!, xs[i + 1]!, ys[i + 1]!, w(i / n), w((i + 1) / n), s.glow, s.bright);
     }
     if (s.depth <= 0) return;
     const heading = Math.atan2(by - ay, bx - ax);
@@ -89,7 +89,8 @@ export class BoltBatch {
     }
   }
 
-  private push(ax: number, ay: number, bx: number, by: number, wa: number, wb: number, glow: number, bright: number) {
+  /** One straight piece. */
+  piece(ax: number, ay: number, bx: number, by: number, wa: number, wb: number, glow: number, bright: number) {
     if (this.count >= this.capacity) return;
     const o = this.count++ * 4;
     this.seg.set([ax, ay, bx, by], o);

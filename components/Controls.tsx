@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { WORLDS } from "@/lib/effects";
 import { useUI, type SourceLabel } from "@/lib/store";
 import { EffectPicker, Moves } from "./EffectPicker";
-import { EffectIcon, SettingsIcon, SoundIcon, StopIcon } from "./icons";
+import { EffectIcon, SettingsIcon, SoundIcon, StopIcon, SwitchCameraIcon } from "./icons";
 
 const SOURCE_TEXT: Record<Exclude<SourceLabel, null>, string> = {
   camera: "Camera on",
@@ -13,26 +13,30 @@ const SOURCE_TEXT: Record<Exclude<SourceLabel, null>, string> = {
 };
 const PANEL = "settings";
 
-function handLabel(n: number, live: boolean): string {
+function handLabel(n: number, live: boolean, ready: boolean): string {
+  if (live && !ready) return "Loading…";
   if (n === 0) return live ? "Hold up a hand" : "No hands in view";
   return n === 1 ? "1 hand" : `${n} hands`;
 }
 
 interface Props {
   onStop: () => void;
+  onSwitchCamera: () => void;
   onToggleRecording: () => void;
   onOpenFile: (f: File) => void;
   recordedMs: () => number;
 }
 
 /** Everything on screen while playing: status and buttons along the top, effects along the bottom, settings in a panel. */
-export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: Props) {
+export function Controls({ onStop, onSwitchCamera, onToggleRecording, onOpenFile, recordedMs }: Props) {
   const source = useUI((s) => s.source);
   const handCount = useUI((s) => s.handCount);
   const recording = useUI((s) => s.recording);
   const notice = useUI((s) => s.notice);
   const sound = useUI((s) => s.sound);
   const setSound = useUI((s) => s.setSound);
+  const ready = useUI((s) => s.trackerReady);
+  const canSwitch = useUI((s) => s.canSwitchCamera);
   const live = source === "camera";
 
   return (
@@ -41,7 +45,7 @@ export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: 
         <p className="status" aria-live="polite">
           <span className="status-dot" data-active={handCount > 0} aria-hidden="true" />
           <span>
-            <strong>{handLabel(handCount, live)}</strong>
+            <strong>{handLabel(handCount, live, ready)}</strong>
             {source && <span className="status-source">{SOURCE_TEXT[source]}</span>}
           </span>
         </p>
@@ -49,6 +53,11 @@ export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: 
           {recording && (
             <button type="button" className="chip" data-recording onClick={onToggleRecording}>
               <RecordingTime recordedMs={recordedMs} />
+            </button>
+          )}
+          {live && canSwitch && (
+            <button type="button" className="chip chip-icon" aria-label="Switch camera" title="Switch camera (C)" onClick={onSwitchCamera}>
+              <SwitchCameraIcon />
             </button>
           )}
           <button
@@ -79,6 +88,7 @@ export function Controls({ onStop, onToggleRecording, onOpenFile, recordedMs }: 
             {notice}
           </p>
         )}
+        {live && !ready && <TrackerProgress />}
         <EffectPicker />
       </nav>
     </>
@@ -94,6 +104,8 @@ function SettingsPanel({ live, onToggleRecording, onOpenFile }: Pick<Props, "onT
   const toggleMirrored = useUI((s) => s.toggleMirrored);
   const showSkeleton = useUI((s) => s.showSkeleton);
   const toggleSkeleton = useUI((s) => s.toggleSkeleton);
+  const showPicture = useUI((s) => s.showPicture);
+  const setShowPicture = useUI((s) => s.setShowPicture);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // A popover: the browser closes it on Escape or a click elsewhere, and returns focus.
@@ -106,6 +118,7 @@ function SettingsPanel({ live, onToggleRecording, onOpenFile }: Pick<Props, "onT
       <Moves />
       <div className="panel-body">
         <Switch label="Sound" hint="A" on={sound} onToggle={() => setSound(!sound)} />
+        {live && <Switch label="Show the camera picture" hint="V" on={showPicture} onToggle={() => setShowPicture(!showPicture)} />}
         <Switch label="Mirror the view" hint="M" on={mirrored} onToggle={toggleMirrored} />
         <Switch label="Show the tracked joints" hint="S" on={showSkeleton} onToggle={toggleSkeleton} />
       </div>
@@ -137,6 +150,17 @@ function SettingsPanel({ live, onToggleRecording, onOpenFile }: Pick<Props, "onT
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The camera is on, but nothing can follow the hands yet. */
+function TrackerProgress() {
+  const percent = useUI((s) => s.trackerPercent);
+  return (
+    <div className="loading">
+      <span>{percent < 100 ? "Loading hand tracking" : "Starting hand tracking"}</span>
+      <progress max={100} value={percent} aria-label="Loading hand tracking" />
     </div>
   );
 }

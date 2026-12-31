@@ -450,8 +450,8 @@ void main() {
 `;
 
 /**
- * Chidori bolts: each instance is one straight piece of a bolt, drawn as the
- * distance to a segment. A thin white core, a pale sheath, then a blue glow.
+ * Bolts and lines of light: each instance is one straight piece of a bolt, drawn as the
+ * distance to a segment. A thin white core, a pale sheath, then a glow.
  * Blended with MAX, so pieces meet without bright dots at the joints.
  */
 export const ARC_VERT = /* glsl */ `
@@ -472,6 +472,8 @@ void main() {
 }
 `;
 export const ARC_FRAG = /* glsl */ `
+uniform vec3 uGlow;
+uniform vec3 uSheath;
 varying vec2 vP;
 varying float vLen;
 varying vec4 vInfo;
@@ -485,7 +487,7 @@ void main() {
   float fall = max(0.0, 1.0 - d / vInfo.z);
   float glow = fall * fall * fall * 0.75;
   float a = max(max(core, sheath * 0.9), glow) * vInfo.w;
-  vec3 c = mix(vec3(0.10, 0.32, 1.0), vec3(0.62, 0.85, 1.0), sheath);
+  vec3 c = mix(uGlow, uSheath, sheath);
   c = mix(c, vec3(1.0), core);
   gl_FragColor = vec4(c * a, a);
 }
@@ -512,6 +514,108 @@ void main() {
   vec3 c = mix(vec3(0.08, 0.28, 1.0), vec3(0.5, 0.78, 1.0), mid);
   c = mix(c, vec3(1.0), white);
   float a = max(white, max(light * 0.8, mid * 0.85)) * uIntensity;
+  gl_FragColor = vec4(c * a, a);
+}
+`;
+
+/** A four-pointed star of light: a cel-shaded glint with a smaller one across it, in a soft glow. Local space -1..1. */
+export const GLINT_FRAG = /* glsl */ `
+${COMMON}
+uniform float uIntensity;
+uniform float uTurn;
+uniform vec3 uColA; // edge and glow
+uniform vec3 uColB; // inside it
+/** > 0 inside a star with four concave sides. */
+float star(vec2 p, float R) {
+  vec2 q = sqrt(abs(p) / R);
+  return 1.0 - (q.x + q.y);
+}
+void main() {
+  if (uIntensity < 0.01) discard;
+  vec2 p = vUv * 2.0 - 1.0;
+  float td = drawn(12.0);
+  float boil = 0.92 + 0.16 * vnoise(vec2(td * 9.0, uSeed));
+  vec2 q = rot2(p, uTurn);
+  float R = 0.92 * uIntensity * boil;
+  float s = max(star(q, R), star(rot2(q, 0.7854), R * 0.55));
+  s = max(s, (0.15 * uIntensity - length(p)) * 3.0);
+  float fall = max(0.0, 1.0 - length(p));
+  float light = fall * fall * fall * 0.7 * uIntensity;
+  float body = band(s, 0.0);
+  vec3 c = mix(uColA, uColB, band(s, 0.12));
+  c = mix(c, vec3(1.0), band(s, 0.26));
+  c = mix(uColA, c, body);
+  float a = max(body, light);
+  gl_FragColor = vec4(c * a, a);
+}
+`;
+
+/** The wand, along +x from the left edge of its quad: ink outline, dark wood, a turned handle. v: -1..1 across. */
+export const WAND_FRAG = /* glsl */ `
+${COMMON}
+uniform float uIntensity;
+const vec3 LINE = vec3(0.075, 0.059, 0.165);
+const vec3 WOOD = vec3(0.33, 0.16, 0.09);
+const vec3 WARM = vec3(0.58, 0.32, 0.16);
+void main() {
+  if (uIntensity < 0.01) discard;
+  float u = vUv.x;
+  float v = (vUv.y * 2.0 - 1.0);
+  float w = mix(0.62, 0.24, smoothstep(0.2, 1.0, u));
+  // The handle: three rings and a rounded end.
+  w += 0.2 * exp(-pow((u - 0.05) * 38.0, 2.0)) + 0.22 * exp(-pow((u - 0.2) * 48.0, 2.0)) + 0.16 * exp(-pow((u - 0.26) * 60.0, 2.0));
+  w *= sqrt(clamp(u * 50.0, 0.0, 1.0)) * sqrt(clamp((1.0 - u) * 60.0, 0.0, 1.0));
+  // It grows out of the hand.
+  float s = min(w - abs(v), (uIntensity - u) * 12.0);
+  vec3 c = mix(LINE, WOOD, band(s, 0.16));
+  c = mix(c, WARM, band(s, 0.16) * band(v, 0.0) * (1.0 - band(v, w * 0.55)));
+  float a = band(s, 0.0);
+  gl_FragColor = vec4(c * a, a);
+}
+`;
+
+/** A shield: a glassy dome with a hard bright rim, which rings where a spell hits it. Local space: radius 0.8. */
+export const SHIELD_FRAG = /* glsl */ `
+${COMMON}
+uniform float uForm; // 0..1 as it appears, back to 0 as it goes
+uniform float uHit;  // 0..1 since a hit; 1 when there is none
+uniform vec2 uHitAt; // on the rim, unit vector
+const vec3 DEEP = vec3(0.16, 0.45, 0.95);
+const vec3 MID = vec3(0.45, 0.80, 1.00);
+const vec3 PALE = vec3(0.82, 0.97, 1.00);
+void main() {
+  if (uForm < 0.01) discard;
+  vec2 p = (vUv * 2.0 - 1.0) / 0.8;
+  float td = drawn(12.0);
+  float r = length(p);
+  vec2 dir = p / max(r, 1e-4);
+  float R = 0.35 + 0.65 * uForm;
+  float jag = vnoise(dir * 5.0 + vec2(uSeed, td * 5.0)) - 0.5;
+  // The rim bulges out where it was struck.
+  float near = distance(dir, uHitAt);
+  float ring = (1.0 - uHit) * exp(-near * near * 6.0);
+  float d = abs(r - R * (1.0 + 0.10 * ring * sin(uHit * 25.0)));
+  float th = 0.035 + 0.02 * jag + 0.06 * ring;
+  float rim = 1.0 - band(d, th);
+  float core = 1.0 - band(d, th * 0.5);
+  float inside = 1.0 - band(r, R);
+  // Glass: clear in the middle, tinted toward the edge, two curved highlights.
+  float body = inside * (0.10 + 0.34 * smoothstep(0.45, 1.0, r / R));
+  vec2 q = p / R;
+  float shine = (1.0 - band(abs(length(q) - 0.78), 0.035)) * band(dot(normalize(q + 1e-4), vec2(-0.707, 0.707)), 0.86);
+  shine = max(shine, (1.0 - band(abs(length(q) - 0.66), 0.018)) * band(dot(normalize(q + 1e-4), vec2(-0.707, 0.707)), 0.93));
+  // Rings run in from the hit.
+  float wave = distance(p, uHitAt * R);
+  float ripple = inside * (1.0 - band(abs(wave - uHit * 1.7), 0.05 * (1.0 - uHit))) * step(uHit, 0.99);
+  vec3 c = mix(DEEP, MID, smoothstep(0.5, 1.0, r / R));
+  float a = body;
+  float line = max(shine * inside * 0.9, ripple);
+  c = mix(c, PALE, line);
+  a = max(a, line);
+  c = mix(c, MID, rim);
+  c = mix(c, vec3(1.0), core);
+  a = max(a, rim);
+  a *= smoothstep(0.0, 0.25, uForm);
   gl_FragColor = vec4(c * a, a);
 }
 `;

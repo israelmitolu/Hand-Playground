@@ -6,6 +6,9 @@ export const sceneStats = {
   bursts: 0,
   /** Rasengan releases or fireballs thrown (cel-shaded effects). */
   releases: 0,
+  /** Spells cast: bolts and shields. */
+  bolts: 0,
+  shields: 0,
   /** Automatic quality tier changes this session. */
   tierChanges: 0,
   dataType: "none" as "float" | "half" | "none",

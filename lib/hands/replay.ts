@@ -2,15 +2,22 @@ import { decodeFrame, type Recording } from "./recording";
 import type { HandSource } from "./source";
 import type { HandFrame } from "./types";
 
+/** A clip's length, with one frame interval of padding so the loop seam keeps its cadence. */
+function periodOf({ frames }: Recording): number {
+  const last = frames.at(-1)!;
+  return last.t + (frames.length > 1 ? last.t / (frames.length - 1) : 33);
+}
+
 /** Plays a recording on its original timing, looping. Emits frames on a performance.now() clock. */
 export class ReplaySource implements HandSource {
   readonly kind = "replay";
   onRestart?: () => void;
   private raf = 0;
   private stopped = false;
+  private changed = false;
 
   constructor(
-    private readonly rec: Recording,
+    private rec: Recording,
     private readonly opts: {
       loop?: boolean;
       now?: () => number;
@@ -21,17 +28,29 @@ export class ReplaySource implements HandSource {
     } = {},
   ) {}
 
+  /** Plays another clip from its start, without ending the session. */
+  setClip(rec: Recording): void {
+    this.rec = rec;
+    this.changed = true;
+  }
+
   async start(emit: (frame: HandFrame) => void): Promise<void> {
     const now = this.opts.now ?? (() => performance.now());
-    const frames = this.rec.frames;
-    const last = frames.at(-1)!;
-    // One frame interval of padding so the loop seam keeps the clip's cadence.
-    const period = last.t + (frames.length > 1 ? last.t / (frames.length - 1) : 33);
+    let { frames } = this.rec;
+    let period = periodOf(this.rec);
     let start = now() - Math.max(0, Math.min(this.opts.startAt ?? 0, period - 1));
     let index = -1;
 
     const tick = () => {
       if (this.stopped) return;
+      if (this.changed) {
+        this.changed = false;
+        ({ frames } = this.rec);
+        period = periodOf(this.rec);
+        start = now();
+        index = -1;
+        this.onRestart?.();
+      }
       let elapsed = now() - start;
       const holdAt = this.opts.holdAt;
       if (holdAt !== undefined && elapsed >= holdAt) {

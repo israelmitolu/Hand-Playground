@@ -965,3 +965,101 @@ On a poor connection, the live site took 36–52 seconds from "Start camera" to 
 
 - **Not yet tried on a real phone on a slow network.**
 - **A recording stopped in those first two seconds can come out empty.** The page then says "Nothing was recorded."
+
+## Slice 11: the camera is there at once, and it can face away
+
+Feedback before launch: the camera takes long to be ready, and there is no back camera for people who don't want to show themselves.
+
+### Why it was slow
+
+- **"Start camera" began a 9.9 MB download** (compressed: 4.1 MB runtime, 5.9 MB model). From the live site, on my connection, those took 5 s and 22 s when fetched one after the other.
+- **The camera was on long before it was shown.** The page kept its picture back until hand tracking had loaded too.
+
+### What shipped
+
+- **Hand tracking downloads ahead.** Once the page has loaded and the browser is idle, it fetches the runtime and model. Not with data saver on, on a 2G connection, or without a camera.
+- **The picture shows as soon as the camera is on,** with a "Loading hand tracking" bar over it until hands can be followed.
+- **A switch-camera button** (C), where there is more than one. On a phone it goes between front and back; with several webcams it goes round them. The back camera isn't mirrored, and the choice is remembered.
+- **The camera picture can be switched off** (V, or in the settings). Gloves follow your hands on an empty stage. This works on laptops, which have no back camera.
+
+### Decisions
+
+- **Downloading ahead reverses a decision from slice 10,** which rejected it for costing 10 MB to people who only look. The wait turned out to be the first thing people mentioned.
+- **The picture first, then the tracker's setup.** Setting it up blocks the page for up to a second or so. If the browser is asking for permission, it happens behind the question instead.
+- **Phones switch by direction, not by device,** because they list each lens on the back as its own camera.
+- **The hidden picture is covered, not removed,** since a browser may stop delivering frames of a video it doesn't draw.
+
+### Alternatives rejected
+
+- **Tracking in a worker.** It would remove the freeze and free the main thread, but it's a large change to make untested on iPhones days before launch. It is the next thing to try.
+- **Keeping the tracker alive between sessions.** Restarting would be quicker, but a phone can drop its graphics context in the background, and only a reload would fix it.
+
+### Measured
+
+`scripts/startup-time.mjs`: Intel UHD 630, headless Chromium, fake camera, network limited to 20 Mbps, click 4–5 s after the page loaded, two runs each.
+
+| From the click to | Before | After |
+| --- | --- | --- |
+| the camera picture | 4.6 and 5.6 s | 0.16 and 0.16 s |
+| hands being tracked | 9.2 and 6.4 s | 1.7 and 1.1 s |
+
+- **Clicking the moment the page loads** (one run, before the last change to the order): picture 0.18 s, tracking 6.5 s. The download is still there; it just doesn't hide the camera.
+
+### What failed or surprised me
+
+- **Downloading ahead alone wasn't enough.** With the files already there, setting up the tracker began at once and froze the page for 2 to 3 s *before* the picture appeared. Putting the picture first fixed it.
+
+### What looks off
+
+- **Switching has only run on two fake cameras in Chromium,** not on a phone.
+- **The first hand may still cause a short freeze,** while the tracker's second model compiles.
+
+## Slice 12: a wand
+
+I asked for a two-finger interaction or something from Harry Potter. They are the same thing: two raised fingers are how you would hold a wand.
+
+### What shipped
+
+- **Spells, a sixth effect.** Point two fingers (one works too) and a wand appears along them, lit at the tip and leaving a line of light.
+  - **A flick** fires a red bolt.
+  - **A circle** drawn in the air raises a shield for four seconds.
+  - **A bolt that meets a shield bounces off it.** With two hands in view, or two people, that makes a duel.
+  - **A fist charges and opens,** as in every other effect, into a burst of light.
+- **A new gesture, "point",** next to pinch, fist and open.
+- **A demo clip of its own,** synthetic like the others. The homepage and the demo change to it when Spells is picked.
+
+### Decisions
+
+- **Few, simple shapes.** A circle is found by its geometry: closed, round enough and turning all the way. That needs no templates or training, and it's hard to do by accident.
+- **Every threshold is in hand sizes,** so it works near and far.
+- **Pointing is checked before fist.** One straight finger over three curled ones averages out to a fist, so pointing used to start a charge.
+- **Red bolt, blue shield, gold light on green.** No other effect uses green.
+
+### Alternatives rejected
+
+- **More spells with more shapes** (a triangle, a spiral). People would have to learn them, and recognisers confuse similar shapes.
+- **Saying the spell out loud.** It needs the microphone, which the site blocks on purpose.
+- **Pinching with both hands to stretch something.** Many hand-tracking demos already do it.
+
+### What failed or surprised me
+
+- **The tracker is slower than a flick.** It ran at 9–18 detections a second here, so a flick may be two or three samples. The first version measured speed between drawn frames, which is wrong when the hand only moves on some of them. It now measures distance over a time window.
+- **MediaPipe doesn't see my cartoon glove as a hand,** so it can't stand in for one in tests. MediaPipe's own test photos can.
+
+### Measured
+
+- **Real tracker, real photos** (MediaPipe's test images as the camera, 30 readings each): one finger and two fingers read as "point" every time, a fist as "fist", two open hands as "open". Moving the pointing photo in a circle raised a shield and jerking it sideways fired a bolt, at 11 detections a second.
+- **Synthetic clip:** the shield and both bolts are cast at 60, 30 and 15 detections a second, within 50 ms of each other.
+- **Frame rate** (Intel UHD 630, headless): 56–60 fps in all 46 readings, Spells included.
+- **Screenshots:** all 39 scenarios pass at both widths (nine added: two for the camera, seven for Spells). **Tests:** 105 pass (24 new).
+- **Bundle:** initial JS 192.6 KiB gzip; scene chunk 299.6 KiB gzip.
+
+### Also
+
+- **Shared links now show a picture,** taken from the homepage by `scripts/share-image.mjs`. Before, a post would have shown a bare link.
+
+### What looks off
+
+- **Nobody has cast a spell with a live hand yet.** Photos don't blur, tremble or half-close their fingers. The flick's threshold is the likeliest to need tuning.
+- **The wand reaches far above the hand,** so with a hand near the top of the picture its tip is off screen.
+- **The new sounds have been checked by numbers, not by ear.**

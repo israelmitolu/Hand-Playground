@@ -1,7 +1,7 @@
 // Screenshots every scenario at 390px and 1440px against the static export
 // (out/), served with vercel.json's headers, so the CSP and camera policy are live.
 // A Content Security Policy violation or a shader error fails the scenario.
-//   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect rasengan|fire|bluefire|chidori|light]
+//   pnpm build && pnpm shots [--slice N] [--only name[,name]] [--effect rasengan|fire|bluefire|chidori|light|spells] [--view 390|1440] [--fast]
 // Uses Chromium's fake camera (a synthetic test pattern, no hand in it).
 // WebGL runs on this machine's GPU through ANGLE's OpenGL backend; the GPU in
 // use is printed. --software forces SwiftShader (CPU rendering), which is far
@@ -21,6 +21,9 @@ const slice = opt("slice", "x");
 const only = opt("only", null)?.split(",") ?? null;
 const effect = opt("effect", null);
 const software = args.includes("--software");
+/** Looks only: every scenario shares the GPU, so frame rates mean nothing and aren't printed. */
+const fast = args.includes("--fast");
+const view = opt("view", null);
 // A free port from the OS, so we never collide with other dev servers.
 const PORT = await new Promise((resolve, reject) => {
   const srv = createServer();
@@ -49,6 +52,15 @@ const backdrop = async (page) => {
   await page.locator('.stage[data-backdrop="true"][data-status="running"]').waitFor({ timeout: 15000 });
   await page.waitForTimeout(2500);
 };
+/** Keeps the newest camera stream where a scenario can look at it. */
+const WATCH_CAMERA = `const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (c) => (window.__stream = await open(c));`;
+const cameraState = (page) => page.evaluate(() => window.__stream?.getTracks()[0].readyState);
+/** Presses Start and waits until hands are being tracked. */
+const startTracking = async (page) => {
+  await page.getByRole("button", { name: "Start camera" }).click();
+  await page.getByText("Hold up a hand").waitFor({ timeout: 30000 });
+};
 const clickStart = async (page) => {
   await page.getByRole("button", { name: "Start camera" }).click();
   await page.locator(".intro[data-error]").waitFor({ timeout: 15000 });
@@ -57,7 +69,7 @@ const clickStart = async (page) => {
 
 /**
  * Each scenario: url, steps, and optional browser setup: `init` (a script run
- * before the page's own), `route` (URL glob to make fail), `reducedMotion`.
+ * before the page's own), `route` (URL glob to make fail, or [glob, handler]), `reducedMotion`.
  */
 const SCENARIOS = [
   { name: "intro", url: "/", steps: backdrop },
@@ -92,23 +104,21 @@ const SCENARIOS = [
     },
   },
   {
-    // The camera is on and the model never finishes arriving; Cancel must turn the camera off at once.
+    // The model never finishes arriving: the camera picture shows anyway, and Stop turns the camera off at once.
     name: "loading-tracker",
     url: "/",
-    init: `const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-      navigator.mediaDevices.getUserMedia = async (c) => (window.__stream = await open(c));`,
+    init: WATCH_CAMERA,
+    route: ["**/hand_landmarker.task", () => {}],
     steps: async (page) => {
-      const trackState = () => page.evaluate(() => window.__stream?.getTracks()[0].readyState);
-      await page.route("**/hand_landmarker.task", () => {});
       const start = async () => {
         await page.getByRole("button", { name: "Start camera" }).click();
         await page.getByText("Loading hand tracking").waitFor();
         await page.waitForFunction(() => document.querySelector("progress")?.value > 0, null, { timeout: 15000 });
       };
       await start();
-      if ((await trackState()) !== "live") throw new Error("the camera isn't on");
-      await page.getByRole("button", { name: "Cancel" }).click();
-      if ((await trackState()) !== "ended") throw new Error("Cancel left the camera on");
+      if ((await cameraState(page)) !== "live") throw new Error("the camera isn't on");
+      await page.getByRole("button", { name: "Stop camera" }).click();
+      if ((await cameraState(page)) !== "ended") throw new Error("Stop left the camera on");
       await page.waitForTimeout(500);
       await start();
       await page.waitForTimeout(1500);
@@ -151,8 +161,7 @@ const SCENARIOS = [
     name: "live",
     url: "/?debug",
     steps: async (page) => {
-      await page.getByRole("button", { name: "Start camera" }).click();
-      await page.getByRole("button", { name: "Stop camera" }).waitFor({ timeout: 30000 });
+      await startTracking(page);
       await page.waitForTimeout(3000);
     },
   },
@@ -160,8 +169,7 @@ const SCENARIOS = [
     name: "live-skeleton-on",
     url: "/?debug",
     steps: async (page) => {
-      await page.getByRole("button", { name: "Start camera" }).click();
-      await page.getByRole("button", { name: "Stop camera" }).waitFor({ timeout: 30000 });
+      await startTracking(page);
       await page.keyboard.press("s");
       await page.waitForTimeout(1000);
     },
@@ -170,11 +178,10 @@ const SCENARIOS = [
     name: "record",
     url: "/",
     steps: async (page) => {
-      await page.getByRole("button", { name: "Start camera" }).click();
-      await page.getByRole("button", { name: "Settings" }).click({ timeout: 30000 });
+      await startTracking(page);
+      await page.getByRole("button", { name: "Settings" }).click();
       await page.getByRole("button", { name: "Record hand data" }).click();
-      // The tracker's first detections are slow: after 2 s there may be nothing to save yet.
-      await page.waitForTimeout(5000);
+      await page.waitForTimeout(2000);
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         page.getByRole("button", { name: /Stop recording/ }).click(),
@@ -185,6 +192,39 @@ const SCENARIOS = [
       }
       console.log(`    recorded file ok: ${json.frames.length} frames, ${download.suggestedFilename()}`);
       await page.getByText("to your downloads").waitFor();
+    },
+  },
+  {
+    // Two cameras: switching turns the first one off, the second one on, and tracking goes on.
+    name: "switch-camera",
+    url: "/?debug",
+    init: WATCH_CAMERA,
+    steps: async (page) => {
+      await startTracking(page);
+      const id = () => page.evaluate(() => window.__stream.getTracks()[0].getSettings().deviceId);
+      const first = await id();
+      await page.evaluate(() => (window.__first = window.__stream));
+      await page.getByRole("button", { name: "Switch camera" }).click();
+      await page.waitForFunction((f) => window.__stream.getTracks()[0].getSettings().deviceId !== f, first, { timeout: 10000 });
+      if ((await page.evaluate(() => window.__first.getTracks()[0].readyState)) !== "ended") throw new Error("the first camera is still on");
+      await page.waitForTimeout(2500);
+      if ((await cameraState(page)) !== "live") throw new Error("the second camera isn't on");
+      const { trackerFps } = await page.evaluate(() => window.__handPlayground.stats());
+      if (!(trackerFps > 0)) throw new Error("tracking stopped with the switch");
+    },
+  },
+  {
+    // The picture switched off: no camera image on screen, and tracking goes on.
+    name: "live-no-picture",
+    url: "/?debug",
+    steps: async (page) => {
+      await startTracking(page);
+      await page.getByRole("button", { name: "Settings" }).click();
+      await page.getByRole("switch", { name: "Show the camera picture" }).click();
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(2500);
+      const { trackerFps } = await page.evaluate(() => window.__handPlayground.stats());
+      if (!(trackerFps > 0)) throw new Error("tracking stopped with the picture off");
     },
   },
   {
@@ -282,6 +322,31 @@ const SCENARIOS = [
       if (bursts !== 0 || motion !== "reduced") throw new Error(`reduced motion: bursts=${bursts}, motion=${motion}`);
     },
   },
+  // Spells has a clip of its own: a circle, a flick at the shield, a flick away, a charged fist.
+  { name: "intro-spells", url: "/?effect=spells", steps: backdrop },
+  ...[
+    { name: "spells-drawing", at: 0, until: { gesture: "point" }, then: 1100 },
+    { name: "spells-shield", at: 600, until: { shields: 1 }, then: 350 },
+    { name: "spells-bounce", at: 600, until: { shields: 1, bolts: 1 }, then: 170 },
+    { name: "spells-bolt", at: 4500, until: { bolts: 1 }, then: 110 },
+    { name: "spells-charge", at: 6000, until: { gesture: "fist" }, then: 900 },
+    { name: "spells-release", at: 6000, until: { releases: 1 }, then: 180 },
+  ].map(({ name, at, until, then }) => ({
+    name,
+    url: `/?debug&replay&effect=spells&at=${at}`,
+    steps: async (page) => {
+      await page.waitForFunction(
+        ({ gesture, ...counts }) => {
+          const s = window.__handPlayground?.stats();
+          return s && (!gesture || s.hands[0]?.gesture === gesture) && Object.entries(counts).every(([k, n]) => s[k] >= n);
+        },
+        until,
+        { timeout: 20000, polling: 16 },
+      );
+      await page.waitForTimeout(then);
+      await page.evaluate(() => window.__handPlayground.pause());
+    },
+  })),
   {
     name: "replay-tier-low",
     url: "/?debug&replay&at=2400&hold=3600&tier=low",
@@ -339,7 +404,7 @@ try {
   const browser = await chromium.launch({
     args: [
       "--use-fake-ui-for-media-stream",
-      "--use-fake-device-for-media-stream",
+      "--use-fake-device-for-media-stream=device-count=2",
       "--ignore-gpu-blocklist",
       ...(software ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--use-angle=gl", "--enable-gpu"]),
     ],
@@ -354,55 +419,65 @@ try {
     console.log(`WebGL renderer: ${gpu}`);
     await probe.close();
   }
-  for (const sc of SCENARIOS) {
-    if (only && !only.includes(sc.name)) continue;
-    for (const vp of VIEWPORTS) {
-      const ctx = await browser.newContext({
-        acceptDownloads: true,
-        viewport: { width: vp.width, height: vp.height },
-        permissions: sc.permissions ?? ["camera"],
-        reducedMotion: sc.reducedMotion ?? "no-preference",
-      });
-      if (sc.init) await ctx.addInitScript(sc.init);
-      if (sc.route) await ctx.route(sc.route, (r) => r.abort());
-      const page = await ctx.newPage();
-      const problems = [];
-      let cspViolation = false;
-      let shaderError = false;
-      page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
-      page.on("console", (m) => {
-        if (m.type() === "error" || m.type() === "warning") problems.push(`${m.type()}: ${m.text()}`);
-        // A shader that doesn't compile leaves its effect invisible, and everything else fine.
-        if (/Shader Error|program not valid/i.test(m.text())) shaderError = true;
-        // MediaPipe posts usage stats to Google (no frames); the CSP blocks that on
-        // purpose. Any other violation means the policy broke something.
-        if (/Content Security Policy/i.test(m.text()) && !m.text().includes(TELEMETRY_HOST)) cspViolation = true;
-      });
-      try {
-        const url = effect ? `${sc.url}${sc.url.includes("?") ? "&" : "?"}effect=${effect}` : sc.url;
-        await page.goto(BASE + url, { waitUntil: "networkidle" });
-        await sc.steps?.(page, vp);
-        const file = join(outDir, `${sc.name}${effect ? `-${effect}` : ""}-${vp.name}.png`);
-        await page.screenshot({ path: file });
-        const stats = await page.evaluate(() => window.__handPlayground?.stats() ?? null);
-        console.log(`✓ ${sc.name} @ ${vp.name}  ${file}`);
-        if (stats) console.log(`    headless stats: ${JSON.stringify(stats)}`);
-      } catch (e) {
-        failed = true;
-        console.log(`✗ ${sc.name} @ ${vp.name}: ${e.message.split("\n")[0]}`);
-      }
-      if (shaderError) {
-        failed = true;
-        console.log(`✗ ${sc.name} @ ${vp.name}: a shader didn't compile`);
-      }
-      if (cspViolation) {
-        failed = true;
-        console.log(`✗ ${sc.name} @ ${vp.name}: Content Security Policy violation`);
-      }
-      for (const p of problems) console.log(`    ${p.slice(0, 240)}`);
-      await ctx.close();
+  const shoot = async ({ sc, vp }) => {
+    const lines = [];
+    const log = (line) => lines.push(line);
+    const ctx = await browser.newContext({
+      acceptDownloads: true,
+      viewport: { width: vp.width, height: vp.height },
+      permissions: sc.permissions ?? ["camera"],
+      reducedMotion: sc.reducedMotion ?? "no-preference",
+    });
+    if (sc.init) await ctx.addInitScript(sc.init);
+    if (sc.route) await ctx.route(...[sc.route, (r) => r.abort()].flat().slice(0, 2));
+    const page = await ctx.newPage();
+    const problems = [];
+    let cspViolation = false;
+    let shaderError = false;
+    page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+    page.on("console", (m) => {
+      // Known and harmless: three.js's own deprecation notice.
+      if (m.text().includes("THREE.Clock")) return;
+      if (m.type() === "error" || m.type() === "warning") problems.push(`${m.type()}: ${m.text()}`);
+      // A shader that doesn't compile leaves its effect invisible, and everything else fine.
+      if (/Shader Error|program not valid/i.test(m.text())) shaderError = true;
+      // MediaPipe posts usage stats to Google (no frames); the CSP blocks that on
+      // purpose. Any other violation means the policy broke something.
+      if (/Content Security Policy/i.test(m.text()) && !m.text().includes(TELEMETRY_HOST)) cspViolation = true;
+    });
+    try {
+      const url = effect ? `${sc.url}${sc.url.includes("?") ? "&" : "?"}effect=${effect}` : sc.url;
+      await page.goto(BASE + url, { waitUntil: Array.isArray(sc.route) ? "load" : "networkidle" });
+      await sc.steps?.(page, vp);
+      const file = join(outDir, `${sc.name}${effect ? `-${effect}` : ""}-${vp.name}.png`);
+      await page.screenshot({ path: file });
+      const stats = await page.evaluate(() => window.__handPlayground?.stats() ?? null);
+      log(`✓ ${sc.name} @ ${vp.name}  ${file}`);
+      if (stats && !fast) log(`    headless stats: ${JSON.stringify(stats)}`);
+    } catch (e) {
+      failed = true;
+      log(`✗ ${sc.name} @ ${vp.name}: ${e.message.split("\n")[0]}`);
     }
-  }
+    if (shaderError) {
+      failed = true;
+      log(`✗ ${sc.name} @ ${vp.name}: a shader didn't compile`);
+    }
+    if (cspViolation) {
+      failed = true;
+      log(`✗ ${sc.name} @ ${vp.name}: Content Security Policy violation`);
+    }
+    for (const p of problems) log(`    ${p.slice(0, 240)}`);
+    await ctx.close();
+    console.log(lines.join("\n"));
+  };
+  const jobs = SCENARIOS.filter((sc) => !only || only.includes(sc.name)).flatMap((sc) => VIEWPORTS.filter((v) => !view || v.name === view).map((vp) => ({ sc, vp })));
+  // Scenarios that report frame rates get the GPU to themselves; the rest run three at a time.
+  const timed = fast ? [] : jobs.filter((j) => j.sc.url.includes("debug"));
+  const quick = jobs.filter((j) => !timed.includes(j));
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    for (let job; (job = quick.shift()); ) await shoot(job);
+  }));
+  for (const job of timed) await shoot(job);
   await browser.close();
 } finally {
   stopServer();

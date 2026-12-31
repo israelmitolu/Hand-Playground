@@ -1,16 +1,15 @@
 import type { HandLandmarker, HandLandmarkerResult } from "@mediapipe/tasks-vision";
-import { download } from "./download";
+import { loadTrackerFiles, LOADER_URL, preloadLoader } from "./trackerFiles";
 import type { HandFrame, Handedness, TrackedHand } from "./types";
 
 export interface TrackerOptions {
-  /** Directory serving vision_wasm_internal.{js,wasm}. */
-  wasmBase: string;
-  modelPath: string;
   numHands?: number;
-  /** Stops the downloads. */
+  /** Gives up before the expensive part if nobody is waiting any more. */
   signal?: AbortSignal;
   /** Bytes of the runtime and model received so far, together. */
   onBytes?: (loaded: number) => void;
+  /** Setting up blocks the page for up to a few seconds: don't begin before this. */
+  after?: Promise<unknown>;
 }
 
 export type Delegate = "GPU" | "CPU";
@@ -32,20 +31,21 @@ export class HandTracker {
    * cannot initialise. On a software renderer the GPU delegate does initialise,
    * but each detectForVideo call takes seconds and blocks the main thread.
    */
-  static async create(opts: TrackerOptions): Promise<HandTracker> {
-    const loader = `${opts.wasmBase}/vision_wasm_internal.js`;
-    preloadScript(loader);
+  static async create(opts: TrackerOptions = {}): Promise<HandTracker> {
+    preloadLoader();
     // We download the two big files rather than MediaPipe, which would do it one
-    // after the other, with no progress and no way to cancel.
-    const [{ HandLandmarker }, [wasm, model]] = await Promise.all([
+    // after the other, with no progress and only once the camera is wanted.
+    const [{ HandLandmarker }, { runtime, model }] = await Promise.all([
       // Dynamic import keeps the vision bundle (~150 KB raw) out of the initial page JS.
       import("@mediapipe/tasks-vision"),
-      download([`${opts.wasmBase}/vision_wasm_internal.wasm`, opts.modelPath], opts),
+      loadTrackerFiles(opts.onBytes),
     ]);
-    const modelAssetBuffer = new Uint8Array(await model!.arrayBuffer());
+    await opts.after;
+    opts.signal?.throwIfAborted();
+    const modelAssetBuffer = new Uint8Array(await model.arrayBuffer());
     // MediaPipe only takes a URL for the runtime (hence blob: in the CSP's connect-src).
-    const wasmUrl = URL.createObjectURL(new Blob([wasm!], { type: "application/wasm" }));
-    const fileset = { wasmLoaderPath: loader, wasmBinaryPath: wasmUrl };
+    const wasmUrl = URL.createObjectURL(new Blob([runtime], { type: "application/wasm" }));
+    const fileset = { wasmLoaderPath: LOADER_URL, wasmBinaryPath: wasmUrl };
     const make = (delegate: Delegate) =>
       HandLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetBuffer, delegate },
@@ -58,7 +58,10 @@ export class HandTracker {
     try {
       if (isSoftwareRenderer()) return new HandTracker(await make("CPU"), "CPU");
       try {
-        return new HandTracker(await make("GPU"), "GPU");
+        const tracker = new HandTracker(await make("GPU"), "GPU");
+        await breathe(); // two shorter freezes rather than one long one
+        tracker.warmUp();
+        return tracker;
       } catch (err) {
         console.warn("[tracker] GPU delegate failed, using CPU", err);
         return new HandTracker(await make("CPU"), "CPU");
@@ -66,6 +69,19 @@ export class HandTracker {
     } finally {
       URL.revokeObjectURL(wasmUrl);
     }
+  }
+
+  /**
+   * The first detection compiles the GPU programs, which can freeze the page for
+   * a second or more. Spend that on an empty picture while the page still says
+   * it is starting. (Programs for a hand's joints still compile with the first hand.)
+   */
+  private warmUp(): void {
+    const blank = document.createElement("canvas");
+    blank.width = blank.height = 256;
+    if (!blank.getContext("2d")) return;
+    this.lastTs = performance.now();
+    this.landmarker.detectForVideo(blank, this.lastTs);
   }
 
   /** Runs detection on the current video frame. `now` must be in ms. */
@@ -97,16 +113,8 @@ function toFrame(r: HandLandmarkerResult, t: number, width: number, height: numb
   return { t, width, height, hands };
 }
 
-/** Fetches MediaPipe's small loader script alongside the big files, so it isn't a wait of its own after them. */
-function preloadScript(href: string) {
-  if (document.querySelector(`link[rel="preload"][href="${href}"]`)) return;
-  const link = document.createElement("link");
-  link.rel = "preload";
-  link.as = "script";
-  link.crossOrigin = "anonymous"; // as MediaPipe asks for it, or the browser would fetch it twice
-  link.href = href;
-  document.head.append(link);
-}
+/** Lets the page draw a frame or two. */
+const breathe = () => new Promise((r) => setTimeout(r, 50));
 
 /** True when WebGL is missing or backed by a CPU rasteriser (SwiftShader, llvmpipe, etc.). */
 export function isSoftwareRenderer(): boolean {

@@ -139,6 +139,20 @@ const BLASTS: Record<SoundKind, Blast> = {
       }
     },
   },
+  // A spell going off: a crack, a rush of air and a falling chord.
+  spells: {
+    seconds: 2.4,
+    roar: { level: 0.95, attack: 0.006, decay: 0.38, open: 7000, shut: 300, closing: 0.24 },
+    boom: { level: 1.15, attack: 0.005, decay: 0.4, hz: 90 },
+    flutter: 0.4, flutterHz: 21, drive: 1.8, space: 0.45,
+    cracks: [[0, 0.8], [0.034, 0.4]],
+    debris: { rate: 0, level: 0, hz: 2000 },
+    extra: (add, sr, rng) => {
+      [1319, 988, 784, 659].forEach((hz, i) => {
+        chirp(add, sr, 0.03 + i * 0.055, 1.1, (k) => hz * (1 - 0.03 * k), 0.07, 0.3 + 0.4 * rng(), 3);
+      });
+    },
+  },
 };
 
 export const BLAST_KINDS = Object.keys(BLASTS) as SoundKind[];

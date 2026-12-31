@@ -9,6 +9,7 @@ import { QualityGovernor, TIERS, type Tier } from "@/lib/perf/quality";
 import { sceneStats } from "@/lib/particles/stats";
 import { useUI, type Effect } from "@/lib/store";
 import { ChidoriField } from "./ChidoriField";
+import { SpellField } from "./SpellField";
 import { StarField } from "./StarField";
 import { OrbField, ToonFireField } from "./VfxFields";
 
@@ -35,6 +36,8 @@ function EffectField({ effect, tier }: { effect: Effect; tier: Tier }) {
       return <ToonFireField blue />;
     case "chidori":
       return <ChidoriField />;
+    case "spells":
+      return <SpellField />;
     case "light":
       return <StarField key={tier} side={q.side} onError={fallBack} />;
   }

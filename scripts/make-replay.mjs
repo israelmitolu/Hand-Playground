@@ -1,6 +1,7 @@
-// Generates two SYNTHETIC clips: public/replays/demo.json (two hands, for
+// Generates three SYNTHETIC clips: public/replays/demo.json (two hands, for
 // developing and testing without a camera) and public/replays/intro.json (one
-// big hand that holds, clenches and releases, for the homepage). It is a kinematic toy, not tracking output:
+// big hand that holds, clenches and releases, for the homepage), and
+// public/replays/spells.json (one hand with a wand, for the Spells effect). It is a kinematic toy, not tracking output:
 // palm geometry is fixed, fingers bend at three joints, the thumb blends between
 // hand-placed keyframes, and Gaussian jitter imitates tracker noise. Depth (z)
 // is only roughly consistent. The file says "source": "synthetic" and carries
@@ -40,6 +41,8 @@ const POSES = {
   // Cupped round something the size of the palm.
   hold: { curl: [0.12, 0.08, 0.1, 0.16], spread: 1.7, thumb: { open: 1, fist: 0, pinch: 0 } },
   fist: { curl: [1, 1, 1, 1], spread: 0, thumb: { open: 0, fist: 1, pinch: 0 } },
+  // Two fingers up, as if holding a wand along them.
+  point: { curl: [0.03, 0.05, 1, 1], spread: 0, thumb: { open: 0, fist: 1, pinch: 0 } },
 };
 
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -242,5 +245,59 @@ writeClip({
     { hand: "Right", from: 300, to: 3700, gesture: "open" },
     { hand: "Right", from: 4400, to: 5700, gesture: "fist" },
     { hand: "Right", from: 6200, to: 8800, gesture: "open" },
+  ],
+});
+
+// Spells: draws a circle (a shield), steps aside and flicks a bolt at it, flicks
+// one the other way, then charges a fist and opens it. Starts and ends alike.
+const between = (t, keys) => {
+  for (let i = 0; i + 1 < keys.length; i++) {
+    const [t0, a] = keys[i];
+    const [t1, b] = keys[i + 1];
+    if (t <= t1) return a.map((v, k) => lerp(v, b[k], ramp(t, t0, t1)));
+  }
+  return keys.at(-1)[1];
+};
+const CIRCLE = [0.7, 2.2];
+const R = 0.09;
+writeClip({
+  file: "spells.json",
+  W: 900,
+  H: 900,
+  duration: 11,
+  jitter: 0.0006,
+  hands: [
+    {
+      h: "R",
+      side: 1,
+      keys: [[0, "point"], [6.6, "point"], [6.9, "fist"], [8.3, "fist"], [8.45, "open"], [9.6, "open"], [10.1, "point"], [11, "point"]],
+      palm: () => 0.13,
+      // [x, y, tilt]
+      ...(() => {
+        const at = (t) => {
+          const [x, y, tilt] = between(t, [
+            [0, [0.3, 0.68, 0]], [2.3, [0.3, 0.68, 0]], [3.0, [0.8, 0.62, 0.05]], [3.5, [0.8, 0.6, 0.35]],
+            [3.64, [0.8, 0.58, -1.0]], [4.4, [0.8, 0.59, -0.95]], [5.0, [0.6, 0.66, -0.5]], [5.3, [0.6, 0.66, -0.55]],
+            [5.44, [0.62, 0.64, 0.8]], [6.2, [0.62, 0.65, 0.75]], [6.9, [0.5, 0.56, 0.05]], [9.4, [0.5, 0.56, 0]], [10.6, [0.3, 0.68, 0]],
+          ]);
+          const k = Math.min(1, Math.max(0, (t - CIRCLE[0]) / (CIRCLE[1] - CIRCLE[0])));
+          const a = k * Math.PI * 2.15;
+          return [x + R * Math.sin(a), y + R * (1 - Math.cos(a)), tilt];
+        };
+        // The hand comes back from the circle's last few degrees as it moves off.
+        const settle = (t) => 1 - ramp(t, 2.2, 2.6);
+        const home = (t) => (t > CIRCLE[1] ? [R * Math.sin(Math.PI * 0.15), R * (1 - Math.cos(Math.PI * 0.15))] : [0, 0]);
+        return {
+          center: (t) => [at(t)[0] - home(t)[0] * (1 - settle(t)), at(t)[1] - home(t)[1] * (1 - settle(t))],
+          tilt: (t) => at(t)[2],
+        };
+      })(),
+    },
+  ],
+  annotations: [
+    { hand: "Right", from: 200, to: 6500, gesture: "point" },
+    { hand: "Right", from: 7000, to: 8250, gesture: "fist" },
+    { hand: "Right", from: 8550, to: 9500, gesture: "open" },
+    { hand: "Right", from: 10200, to: 11000, gesture: "point" },
   ],
 });

@@ -98,6 +98,12 @@ export class HandForces {
   /** Per hand: the top edge of the palm, where something held in it would rest. */
   readonly top = new Float32Array(MAX_HANDS * 2);
 
+  /** Per hand: 1 while the hand points, and the same eased, 0..1. */
+  readonly pointing = new Uint8Array(MAX_HANDS);
+  readonly point = new Float32Array(MAX_HANDS);
+  /** Per hand: from the knuckle to the tip of the pointing finger, or of the pair if there are two (x, y, x, y). */
+  readonly finger = new Float32Array(MAX_HANDS * 4);
+
   private readonly lastOpenSince: number[] = Array(MAX_HANDS).fill(Number.NaN);
   private readonly sinceBurst: number[] = Array(MAX_HANDS).fill(Infinity);
   /** Total bursts fired, for tests and the debug readout. */
@@ -167,6 +173,14 @@ export class HandForces {
           this.palm[s * 2 + 1] = y;
         }
         this.seen[s] = 1;
+        const mid = hand.landmarks[LM.MIDDLE_TIP];
+        const midBase = hand.landmarks[LM.MIDDLE_MCP];
+        if (im && index && mid && midBase) {
+          // Slides from the index finger to the middle of the two as the second straightens.
+          const pair = 0.5 * smoothstep(1.0, 1.2, hand.features.extension[1]);
+          const between = (a: Point3, b: Point3) => toWorld(a.x + (b.x - a.x) * pair, a.y + (b.y - a.y) * pair);
+          this.finger.set([...between(im, midBase), ...between(index, mid)], s * 4);
+        }
         this.isLeft[s] = hand.handedness === "Left" ? 1 : 0;
         let topY = -Infinity;
         for (const idx of PALM) {
@@ -199,6 +213,8 @@ export class HandForces {
       const pinch = hand?.gesture === "pinch" ? 1 : 0;
       const fist = hand?.gesture === "fist" ? 1 : 0;
       const open = hand?.gesture === "open" ? 1 : 0;
+      this.pointing[s] = hand?.gesture === "point" ? 1 : 0;
+      this.point[s] = this.point[s]! + (this.pointing[s]! - this.point[s]!) * k;
       this.open[s] = this.open[s]! + (open - this.open[s]!) * k;
       const side = hand ? palmSideways(hand.landmarks, frame.width, frame.height) : 0;
       this.side[s] = this.side[s]! + (side - this.side[s]!) * ease(T.sideEase);

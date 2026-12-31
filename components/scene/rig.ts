@@ -18,7 +18,7 @@ import { CHARGE_FRAG, SHOCK_FRAG, VFX_VERT } from "./toonShaders";
 const MAX_FRAME_DT = 0.1;
 export const REDUCED_MOTION = 0.25;
 
-type UniformValue = number | THREE.Vector3;
+type UniformValue = number | THREE.Vector2 | THREE.Vector3;
 export const rgb = (r: number, g: number, b: number) => new THREE.Vector3(r, g, b);
 
 /** Each effect's colours for the shared shockwave and charge-line shaders. */
@@ -27,6 +27,8 @@ export const PALETTES = {
   fire: { ringA: rgb(1.0, 0.47, 0.07), ringB: rgb(1.0, 0.8, 0.2), lineA: rgb(0.9, 0.16, 0.07), lineB: rgb(1.0, 0.8, 0.2) },
   blue: { ringA: rgb(0.16, 0.6, 1.0), ringB: rgb(0.55, 0.9, 1.0), lineA: rgb(0.07, 0.28, 0.92), lineB: rgb(0.55, 0.9, 1.0) },
   chidori: { ringA: rgb(0.16, 0.42, 1.0), ringB: rgb(0.75, 0.9, 1.0), lineA: rgb(0.2, 0.5, 1.0), lineB: rgb(0.85, 0.95, 1.0) },
+  spells: { ringA: rgb(1.0, 0.72, 0.18), ringB: rgb(1.0, 0.93, 0.6), lineA: rgb(1.0, 0.62, 0.1), lineB: rgb(1.0, 0.93, 0.6) },
+  stun: { ringA: rgb(1.0, 0.14, 0.1), ringB: rgb(1.0, 0.7, 0.55), lineA: rgb(1.0, 0.14, 0.1), lineB: rgb(1.0, 0.7, 0.55) },
   stars: { ringA: rgb(0.75, 0.3, 1.0), ringB: rgb(1.0, 0.75, 0.95), lineA: rgb(0.55, 0.3, 1.0), lineB: rgb(1.0, 0.8, 0.9) },
 };
 type Palette = (typeof PALETTES)[keyof typeof PALETTES];
@@ -134,6 +136,11 @@ export abstract class Rig {
   protected readonly forces = new HandForces();
   constructor(protected readonly meshes: THREE.Mesh[]) {
     meshes.forEach((m) => this.group.add(m));
+  }
+  /** For rigs that build their quads after super(): added here, they are drawn and disposed of too. */
+  protected add(...meshes: THREE.Mesh[]) {
+    this.meshes.push(...meshes);
+    this.group.add(...meshes);
   }
   abstract frame(state: FrameState, delta: number): void;
   dispose() {

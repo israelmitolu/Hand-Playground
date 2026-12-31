@@ -102,6 +102,19 @@ export const WORLDS: Record<Effect, World> = {
       },
     ],
   },
+  spells: {
+    name: "Spells",
+    ground: "#5be3a4",
+    tone: "#2fc585",
+    disc: "#04231d",
+    shade: "#8fc7b4",
+    moves: [
+      { gesture: "Point two fingers", does: "Light your wand. Lumos." },
+      { gesture: "Flick it", does: "Fire a stunning spell. Stupefy." },
+      { gesture: "Draw a circle", does: "Raise a shield. Protego." },
+      explode("Charge a burst of light."),
+    ],
+  },
 };
 
 export type Rgb = [number, number, number];

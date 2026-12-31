@@ -7,7 +7,7 @@
 
 import { renderBlast, type Sides } from "./blast";
 
-export type SoundKind = "rasengan" | "fire" | "bluefire" | "chidori" | "light";
+export type SoundKind = "rasengan" | "fire" | "bluefire" | "chidori" | "light" | "spells";
 
 /** Each 0..1, the stronger of the two hands. */
 export interface Levels {
@@ -80,6 +80,13 @@ export function mixFor(kind: SoundKind, l: Levels): Mix {
         air: 0.1 * on + 0.22 * c, airHz: 2400 + 2600 * c, airQ: 1.6, pulseHz: 3 + 13 * c, pulseDepth: 0.5,
         rumble: 0.12 * c, rumbleHz: 160, crackle: 0.1 * on, crackleHz: 5200, buzz: 0, buzzHz: 60,
         tone: 0.03 * on + 0.09 * c, toneHz: 196 * 2 ** (1.75 * c + 0.5 * jet),
+      };
+    case "spells":
+      // A lit wand hums quietly and glitters; a charge swells into a bright, held note.
+      return {
+        air: 0.06 * on + 0.2 * c + 0.05 * jet, airHz: 3200 + 2200 * c, airQ: 2.4, pulseHz: 5 + 9 * c, pulseDepth: 0.45,
+        rumble: 0.1 * c, rumbleHz: 180, crackle: 0.12 * on, crackleHz: 6000, buzz: 0, buzzHz: 60,
+        tone: 0.035 * on + 0.1 * c, toneHz: 262 * 2 ** (1.5 * c + 0.25 * jet),
       };
   }
 }

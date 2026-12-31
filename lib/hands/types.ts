@@ -27,7 +27,8 @@ export interface HandFrame {
 
 export const EMPTY_FRAME: HandFrame = { t: 0, width: 0, height: 0, hands: [] };
 
-export type Gesture = "none" | "pinch" | "fist" | "open";
+/** "point": the index finger straight, alone or with the middle one, the other two curled. */
+export type Gesture = "none" | "pinch" | "fist" | "open" | "point";
 
 /** Scale-free measurements the gesture classifier works from. See gestures.ts. */
 export interface GestureFeatures {

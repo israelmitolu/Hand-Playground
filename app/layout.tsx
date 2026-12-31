@@ -12,11 +12,18 @@ const sans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", di
 // gzipped CSS (a rule per slice of its characters). Only its Latin slice is used.
 const display = localFont({ src: "./fonts/DelaGothicOne-latin.woff2", weight: "400", variable: "--font-poster", display: "swap" });
 
+const title = "Hand Playground: hold fire, lightning or a wand in your hand";
+const description = "Anime-style hand effects and a wand, from your webcam. Hand tracking runs in your browser; no video is uploaded.";
+
+// The picture shared links show is app/opengraph-image.png (scripts/share-image.mjs).
 export const metadata: Metadata = {
-  title: "Hand Playground: hold fire and lightning in your hand",
-  description: "Anime-style hand effects from your webcam: Rasengan, fire, Chidori. Hand tracking runs in your browser; no video is uploaded.",
+  metadataBase: new URL("https://lab.mitolu.dev"),
+  title,
+  description,
   // It also answers on its own vercel.app address; this is the one to share.
-  alternates: { canonical: `https://lab.mitolu.dev${BASE_PATH}` },
+  alternates: { canonical: BASE_PATH },
+  openGraph: { title, description, url: BASE_PATH, siteName: "Mitolu Lab", type: "website" },
+  twitter: { card: "summary_large_image", title, description },
 };
 
 export const viewport: Viewport = {

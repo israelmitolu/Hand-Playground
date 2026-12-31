@@ -18,6 +18,10 @@ export const GESTURE_THRESHOLDS = {
   open: { enter: 1.2, exit: 1.1 },
   /** Thumb spread for open palm: enter above, exit below. */
   thumbOpen: { enter: 0.6, exit: 0.52 },
+  /** Pointing: the index finger straight (enter above, exit below)... */
+  pointIndex: { enter: 1.15, exit: 1.05 },
+  /** ...while the straighter of ring and pinky stays curled (enter below, exit above). */
+  pointRest: { enter: 0.98, exit: 1.1 },
   /** A new gesture must hold this long (ms) before it is confirmed. */
   dwellMs: 90,
 } as const;
@@ -72,6 +76,9 @@ export class GestureClassifier {
   private readonly openL = new Latch(this.T.open.enter, this.T.open.exit, false);
   private readonly thumbL = new Latch(this.T.thumbOpen.enter, this.T.thumbOpen.exit, false);
 
+  private readonly indexL = new Latch(this.T.pointIndex.enter, this.T.pointIndex.exit, false);
+  private readonly restL = new Latch(this.T.pointRest.enter, this.T.pointRest.exit, true);
+
   gesture: Gesture = "none";
   since = 0;
   private pending: Gesture = "none";
@@ -86,9 +93,15 @@ export class GestureClassifier {
     const fingersOpen = this.openL.update(least);
     const thumbOpen = this.thumbL.update(f.thumbSpread);
 
-    // Priority: fist > pinch > open. A curled fist can put thumb near index;
-    // an open palm can never also be a pinch.
-    const candidate: Gesture = fist ? "fist" : pinch ? "pinch" : fingersOpen && thumbOpen ? "open" : "none";
+    // Both latches run every frame, so neither falls behind.
+    const indexOut = this.indexL.update(f.extension[0]);
+    const restIn = this.restL.update(Math.max(f.extension[2], f.extension[3]));
+    const point = indexOut && restIn && !pinch;
+
+    // Priority: point > fist > pinch > open. One straight finger over three
+    // curled ones averages out to a fist, so pointing goes first. A curled fist
+    // can put thumb near index; an open palm can never also be a pinch.
+    const candidate: Gesture = point ? "point" : fist ? "fist" : pinch ? "pinch" : fingersOpen && thumbOpen ? "open" : "none";
 
     if (candidate !== this.pending) {
       this.pending = candidate;
@@ -106,6 +119,6 @@ export class GestureClassifier {
     this.pending = "none";
     this.since = t;
     this.pendingSince = t;
-    this.pinchL.on = this.fistL.on = this.openL.on = this.thumbL.on = false;
+    this.pinchL.on = this.fistL.on = this.openL.on = this.thumbL.on = this.indexL.on = this.restL.on = false;
   }
 }

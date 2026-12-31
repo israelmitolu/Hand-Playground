@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { takeEarlyClick } from "@/lib/early";
 import { INK, PAPER, WORLDS } from "@/lib/effects";
+import { preloadTracker } from "@/lib/hands/trackerFiles";
 import { TIER_ORDER, type Tier } from "@/lib/perf/quality";
 import { pauseAudio, startAudio } from "@/lib/sfx/context";
 import { EFFECTS, useUI, type Effect } from "@/lib/store";
@@ -23,6 +24,7 @@ import { useVideoFit } from "./useVideoFit";
 const ParticleScene = dynamic(() => import("./scene/ParticleScene"), { ssr: false });
 
 const SOUND_KEY = "hand-playground-sound";
+const PICTURE_KEY = "hand-playground-picture";
 
 export function Stage() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -35,7 +37,8 @@ export function Stage() {
   const world = WORLDS[effect];
   const debug = useDebugFlag();
   const ctl = useSessionController(videoRef);
-  const { startCamera, startReplay, startBackdrop, showDemo } = ctl;
+  const { startCamera, startReplay, startBackdrop, showDemo, switchCamera } = ctl;
+  const showPicture = useUI((s) => s.showPicture);
   const backdrop = useUI((s) => s.backdrop);
   const urlReplay = useRef(false);
   const backdropFailed = useRef(false);
@@ -70,6 +73,30 @@ export function Stage() {
     if (pressed === "camera") void startCamera();
     if (pressed === "demo") void showDemo();
   }, [startCamera, showDemo]);
+
+  // Hand tracking is most of the wait after "Start camera", so it starts
+  // downloading once the page itself is done and the browser has nothing better to do.
+  useEffect(() => {
+    let idle = 0;
+    const whenIdle = () => {
+      // Safari has no requestIdleCallback.
+      if ("requestIdleCallback" in window) idle = window.requestIdleCallback(() => void preloadTracker(), { timeout: 3000 });
+      else void preloadTracker();
+    };
+    if (document.readyState === "complete") whenIdle();
+    else window.addEventListener("load", whenIdle, { once: true });
+    return () => {
+      window.removeEventListener("load", whenIdle);
+      if (idle) window.cancelIdleCallback(idle);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (localStorage.getItem(PICTURE_KEY) === "off") useUI.getState().setShowPicture(false);
+    return useUI.subscribe((s, prev) => {
+      if (s.showPicture !== prev.showPicture) localStorage.setItem(PICTURE_KEY, s.showPicture ? "on" : "off");
+    });
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -112,14 +139,19 @@ export function Stage() {
       if (e.key === "s" || e.key === "S") useUI.getState().toggleSkeleton();
       if (e.key === "m" || e.key === "M") useUI.getState().toggleMirrored();
       if (e.key === "a" || e.key === "A") useUI.getState().setSound(!useUI.getState().sound);
+      if (useUI.getState().source === "camera") {
+        if (e.key === "c" || e.key === "C") void switchCamera();
+        if (e.key === "v" || e.key === "V") useUI.getState().setShowPicture(!useUI.getState().showPicture);
+      }
       const effect = EFFECTS[Number(e.key) - 1];
       if (effect) useUI.getState().setEffect(effect);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [switchCamera]);
 
   const playing = status === "running" && !backdrop;
+  const picture = playing && source === "camera" && showPicture;
   const colors = {
     "--ink": INK,
     "--paper": PAPER,
@@ -148,12 +180,19 @@ export function Stage() {
         </div>
       )}
       <video ref={videoRef} className="feed" playsInline muted aria-hidden="true" />
-      {status === "running" && source !== "camera" && <GloveOverlay />}
+      {/* Covered rather than hidden: browsers may stop delivering frames of a video that isn't drawn. */}
+      {playing && source === "camera" && !picture && (
+        <div className="curtain">
+          <Poster />
+        </div>
+      )}
+      {status === "running" && !picture && <GloveOverlay />}
       {status === "running" && <ParticleScene />}
       <SkeletonOverlay videoRef={videoRef} />
       {playing ? (
         <Controls
           onStop={ctl.stop}
+          onSwitchCamera={switchCamera}
           onToggleRecording={ctl.toggleRecording}
           onOpenFile={ctl.openFile}
           recordedMs={ctl.recordedMs}

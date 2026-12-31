@@ -18,6 +18,7 @@ loading.
 - [ ] Turn off extensions that draw on pages.
 - [ ] Leave `?debug` off for the hero take. The perf readout is for the numbers take below.
 - [ ] Keep mirroring on (the default). It feels natural on camera.
+- [ ] Don't want your face in it? Use the back camera on a phone (the switch button, top right), or hide the picture in Settings: gloves follow your hands instead.
 - [ ] Hide the cursor, or park it off-screen.
 
 **Capture**
@@ -25,7 +26,7 @@ loading.
 - [ ] Do a 10-second test take and play it back at full screen. Check that lightning and particle streaks aren't smeared into blocks; if they are, raise the bitrate.
 - [ ] Capture the browser's own audio: the effects have sound (off at first: press A). Mute notifications first, and keep any music in the edit low enough that the charge and the explosion still lead.
 
-## Shot list (hero take, about 45 s)
+## Shot list (hero take, about 60 s)
 
 Practise each move a few times first. Charging takes about a second of holding a fist.
 
@@ -41,7 +42,12 @@ Practise each move a few times first. Charging takes about a second of holding a
    - Pinch: a forked bolt.
    - Charge with a fist and burst.
 5. **Particles (36–45 s).** Press 5. Wave your fingers: the stars follow. Fist for 1–2 s, then open, and keep your hand still while it all gets pulled back in (about 2.5 s).
-6. **End card.** Hold on the empty scene, then cut to a title card with the caption and URL.
+6. **Spells (45–60 s).** Press 6. Keep your hand low in the frame: the wand reaches well above it.
+   - Point two fingers: the wand appears, lit. Wave it slowly so the line of light shows.
+   - Draw a circle, about a head wide, in one to two seconds: the shield.
+   - Move to one side and flick toward the shield: the red bolt bounces off it. This is the shot people will replay.
+   - With a friend: one draws the shield, the other fires. The tracker follows two hands, so one each.
+7. **End card.** Hold on the empty scene, then cut to a title card with the caption and URL.
 
 ## Extra takes for the case study page
 
@@ -55,7 +61,8 @@ Practise each move a few times first. Charging takes about a second of holding a
 | --- | --- | --- | --- |
 | Portfolio hero (autoplay, muted, looped) | 20–30 s | 16:9, 1920×1080 | Shots 1, 2 (sideways and explode), 4 (charge and burst) |
 | Portfolio walkthrough | 60–90 s | 16:9 | Full shot list plus fallback and reduced-motion takes, with captions |
-| Social post | 15–20 s | 9:16, 1080×1920 (crop the centre) | Shot 1, the Fire explode, the Chidori burst, end card |
+| Social post | 15–20 s | 9:16, 1080×1920 (crop the centre) | The shield and the ricochet first (shot 6), then shot 1, the Chidori burst, end card |
+| Lab index loop | 6–10 s | as the lab's other loops | One charge and explode, or the ricochet. Save as `public/thumbs/hand-playground.webm` in mitolu-labs |
 | Loop / GIF-style | 4–6 s | 1:1 or 9:16 | One charge and explode, trimmed to loop cleanly |
 
 For 9:16, check before cropping that the effects stay inside the middle third; record a separate take with your hands closer together if they don't.

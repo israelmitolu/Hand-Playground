@@ -10,7 +10,7 @@ import { useUI } from "@/lib/store";
 
 const COLORS = { Left: "#ffffff", Right: "#c9d4ff" } as const;
 const TIPS = new Set<number>(FINGERTIPS);
-const GESTURE_TEXT: Record<Gesture, string> = { none: "", pinch: "Pinch", fist: "Fist", open: "Open palm" };
+const GESTURE_TEXT: Record<Gesture, string> = { none: "", pinch: "Pinch", fist: "Fist", open: "Open palm", point: "Point" };
 
 /** 2D canvas skeleton drawn in the same cover-fit space as the video. */
 export function SkeletonOverlay({ videoRef }: { videoRef: RefObject<HTMLVideoElement | null> }) {
@@ -124,8 +124,9 @@ const mid = (...ps: Array<P | undefined>): P | null => {
   return { x: ok.reduce((a, p) => a + p.x, 0) / ok.length, y: ok.reduce((a, p) => a + p.y, 0) / ok.length };
 };
 
-/** Pinch acts between thumb and index tips; fist and open palm at the palm centre. */
+/** Pointing acts at the index fingertip. Pinch acts between thumb and index tips; fist and open palm at the palm centre. */
 function gestureAnchor(g: Gesture, pts: P[]): P | null {
   if (g === "pinch") return mid(pts[LM.THUMB_TIP], pts[LM.INDEX_TIP]);
+  if (g === "point") return pts[LM.INDEX_TIP] ?? null;
   return mid(pts[LM.WRIST], pts[LM.INDEX_MCP], pts[LM.PINKY_MCP]);
 }

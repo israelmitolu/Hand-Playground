@@ -39,6 +39,8 @@ export function PerfHud() {
       simType: sceneStats.dataType,
       bursts: sceneStats.bursts,
       releases: sceneStats.releases,
+      bolts: sceneStats.bolts,
+      shields: sceneStats.shields,
       hands: readFrame().hands.map((h) => ({
         hand: h.handedness,
         gesture: h.gesture,

@@ -1,15 +1,17 @@
 // Serves the static export (out/) with the headers and redirects from vercel.json, so a local
 // run sees the same CSP, camera policy and caching as the deployed site.
-//   pnpm build && pnpm preview [--port 4173]
+//   pnpm build && pnpm preview [--port 4173] [--dir out]
+// Responses are brotli-compressed, as Vercel's are, so timings on a throttled connection mean something.
 // Only the source patterns vercel.json uses are supported: literal paths with
 // "(.*)" and "(a|b)" groups. Later matching rules override earlier ones, key by key.
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, resolve as resolvePath } from "node:path";
+import { brotliCompressSync, constants } from "node:zlib";
 
 const root = join(new URL("..", import.meta.url).pathname);
-const out = join(root, "out");
 const args = process.argv.slice(2);
+const out = resolvePath(root, args.includes("--dir") ? args[args.indexOf("--dir") + 1] : "out");
 const port = Number(args[args.indexOf("--port") + 1]) || Number(process.env.PORT) || 4173;
 
 if (!existsSync(join(out, "404.html"))) {
@@ -46,6 +48,14 @@ function resolve(pathname) {
   return null;
 }
 
+/** Compressed once per file, then kept. Quality 5 comes within a few percent of what Vercel sends. */
+const packed = new Map();
+function pack(file) {
+  const key = `${file} ${statSync(file).mtimeMs}`;
+  if (!packed.has(key)) packed.set(key, brotliCompressSync(readFileSync(file), { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }));
+  return packed.get(key);
+}
+
 createServer((req, res) => {
   const { pathname, search } = new URL(req.url ?? "/", "http://localhost");
   const redirect = config.redirects?.find((r) => r.source === pathname);
@@ -56,7 +66,13 @@ createServer((req, res) => {
   const file = resolve(pathname);
   const status = file ? 200 : 404;
   const body = file ?? join(out, "404.html");
-  res.writeHead(status, { "Content-Type": TYPES[extname(body)] ?? "application/octet-stream" });
+  const type = { "Content-Type": TYPES[extname(body)] ?? "application/octet-stream" };
+  if (/\bbr\b/.test(req.headers["accept-encoding"] ?? "") && !/\.(png|woff2)$/.test(body)) {
+    const bytes = pack(body);
+    res.writeHead(status, { ...type, "Content-Encoding": "br", Vary: "Accept-Encoding" });
+    return res.end(req.method === "HEAD" ? undefined : bytes);
+  }
+  res.writeHead(status, type);
   if (req.method === "HEAD") return res.end();
   createReadStream(body).pipe(res);
 }).listen(port, () => console.log(`[serve-static] out/ on http://localhost:${port}`));

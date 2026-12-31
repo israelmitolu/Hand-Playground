@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderBlast, seeded } from "@/lib/sfx/blast";
 import { mixFor, type SoundKind } from "@/lib/sfx/engine";
 
-const KINDS: SoundKind[] = ["rasengan", "fire", "bluefire", "chidori", "light"];
+const KINDS: SoundKind[] = ["rasengan", "fire", "bluefire", "chidori", "light", "spells"];
 const loudness = (m: ReturnType<typeof mixFor>) => m.air + m.rumble + m.crackle + m.buzz + m.tone;
 
 describe("sound mix", () => {

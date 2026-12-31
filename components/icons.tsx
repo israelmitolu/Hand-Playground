@@ -49,6 +49,13 @@ export function EffectIcon({ effect }: { effect: Effect }) {
           <path d="M24 14c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10Z" fill="#fff3d0" />
         </svg>
       );
+    case "spells":
+      return (
+        <svg {...svg}>
+          <path d="M6 38 25 19l4 4L10 42a2.800 2.800 0 0 1-4-4Z" fill="#a9653a" {...outline} />
+          <path d="M33 2c1.500 8.500 4.500 11.500 13 13-8.500 1.500-11.500 4.500-13 13-1.500-8.500-4.500-11.500-13-13 8.500-1.500 11.500-4.500 13-13Z" fill="#ffe27a" {...outline} />
+        </svg>
+      );
   }
 }
 
@@ -69,6 +76,16 @@ export function SettingsIcon() {
       <path d="M4 8h7m6 0h3M4 16h3m6 0h7" {...line} />
       <circle cx="14" cy="8" r="2.750" {...line} />
       <circle cx="10" cy="16" r="2.750" {...line} />
+    </svg>
+  );
+}
+
+export function SwitchCameraIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4.500 11a7.500 7.500 0 0 1 13.500-3.500M19.500 13a7.500 7.500 0 0 1-13.500 3.500" {...line} />
+      <path d="M18.500 3.500v4.250h-4.250M5.500 20.500v-4.250h4.250" {...line} />
+      <circle cx="12" cy="12" r="2" fill="currentColor" />
     </svg>
   );
 }

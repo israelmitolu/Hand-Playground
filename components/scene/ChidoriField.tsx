@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
-import * as THREE from "three";
+import type * as THREE from "three";
 import { MAX_HANDS } from "@/lib/particles/handForces";
 import { sceneStats } from "@/lib/particles/stats";
 import { BoltBatch, Crown, type BoltStyle } from "@/lib/vfx/bolts";
 import { CHARGE_TUNING, FistCharge } from "@/lib/vfx/handFx";
+import { arcMesh, uploadArcs } from "./arcs";
 import {
   handState,
   heldLevels,
@@ -15,6 +16,7 @@ import {
   placeShock,
   playSound,
   quad,
+  rgb,
   Rig,
   setCommon,
   shock,
@@ -23,41 +25,11 @@ import {
   useRig,
   type FrameState,
 } from "./rig";
-import { ARC_FRAG, ARC_VERT, BLAZE_FRAG } from "./toonShaders";
+import { BLAZE_FRAG } from "./toonShaders";
 
 /** Bolts are re-struck this many times a second. */
 const STRIKES = 15;
 const MAX_SEGMENTS = 9000;
-
-function arcMesh(batch: BoltBatch) {
-  const quadGeo = new THREE.PlaneGeometry(1, 1);
-  const geo = new THREE.InstancedBufferGeometry();
-  geo.index = quadGeo.index;
-  geo.setAttribute("position", quadGeo.getAttribute("position"));
-  const attr = (array: Float32Array) => new THREE.InstancedBufferAttribute(array, 4).setUsage(THREE.DynamicDrawUsage);
-  geo.setAttribute("iSeg", attr(batch.seg));
-  geo.setAttribute("iInfo", attr(batch.info));
-  geo.instanceCount = 0;
-  const mesh = new THREE.Mesh(
-    geo,
-    new THREE.ShaderMaterial({
-      vertexShader: ARC_VERT,
-      fragmentShader: ARC_FRAG,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      premultipliedAlpha: true,
-      // The brighter of the two, not the sum: overlapping glows don't pile up.
-      blending: THREE.CustomBlending,
-      blendEquation: THREE.MaxEquation,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneFactor,
-    }),
-  );
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 5;
-  return mesh;
-}
 
 /** A blaze per hand, then per release a flash and a shockwave; every bolt is in one instanced mesh. */
 class ChidoriRig extends Rig {
@@ -70,7 +42,7 @@ class ChidoriRig extends Rig {
 
   constructor() {
     const batch = new BoltBatch(MAX_SEGMENTS);
-    const arcs = arcMesh(batch);
+    const arcs = arcMesh(batch, rgb(0.1, 0.32, 1), rgb(0.62, 0.85, 1));
     super([
       ...Array.from({ length: MAX_HANDS }, () => quad(BLAZE_FRAG, { uIntensity: 0, uCore: 0.2 }, 3)),
       ...Array.from({ length: MAX_BLASTS }, () => [quad(BLAZE_FRAG, { uIntensity: 0, uCore: 0.2 }, 4), shock(PALETTES.chidori)]).flat(),
@@ -166,16 +138,7 @@ class ChidoriRig extends Rig {
       }
     }
 
-    if (strike) {
-      const geo = this.arcs.geometry as THREE.InstancedBufferGeometry;
-      geo.instanceCount = this.batch.count;
-      for (const name of ["iSeg", "iInfo"]) {
-        const attr = geo.getAttribute(name) as THREE.InstancedBufferAttribute;
-        attr.clearUpdateRanges();
-        attr.addUpdateRange(0, this.batch.count * 4);
-        attr.needsUpdate = true;
-      }
-    }
+    if (strike) uploadArcs(this.arcs, this.batch);
   }
 }
 
